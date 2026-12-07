@@ -49,7 +49,8 @@ export default function SettingsView({
   } = useStore();
 
   const [showInstallTip, setShowInstallTip] = useState(false);
-  const [showPrivacyNote, setShowPrivacyNote] = useState(false);
+
+  void onFindNearby;
 
   const quartiers = useMemo(
     () => [
@@ -120,12 +121,187 @@ export default function SettingsView({
         </header>
 
         <div className="mt-5 space-y-6">
-          <section aria-labelledby="settings-account-heading">
+          <section aria-labelledby="settings-zone-heading">
             <h2
-              id="settings-account-heading"
+              id="settings-zone-heading"
               className="mb-2 px-1 text-sm font-semibold text-slate-500"
             >
-              Compte
+              Ma zone
+            </h2>
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3">
+                <label
+                  htmlFor="preferred-quartier"
+                  className="flex items-center gap-3.5 text-[15px] font-medium text-slate-900"
+                >
+                  <IconMapPin className="h-5 w-5 shrink-0 text-slate-900" />
+                  <span>Commune par défaut</span>
+                </label>
+                <select
+                  id="preferred-quartier"
+                  aria-label="Commune par défaut"
+                  value={activeQuartier}
+                  onChange={(event) => {
+                    setPreferredQuartier(event.target.value);
+                    notify("Commune par défaut enregistrée sur cet appareil.");
+                  }}
+                  className="max-w-[155px] rounded-xl bg-slate-100 px-3 py-2 text-right text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                >
+                  {quartiers.map((quartier) => (
+                    <option key={quartier} value={quartier}>
+                      {quartier === "Tous" ? "Tout Abidjan" : quartier}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {userLocation ? (
+                <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3">
+                  <span className="flex items-center gap-3.5">
+                    <IconCrosshair className="h-5 w-5 shrink-0 text-brand-700" />
+                    <span className="text-[15px] font-medium text-slate-900">
+                      Position GPS
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={locationStatus === "locating"}
+                      onClick={requestLocation}
+                      className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 disabled:opacity-60"
+                    >
+                      {locationStatus === "locating" ? "Actualisation…" : "Actualiser"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearLocation();
+                        notify("Position GPS effacée.");
+                      }}
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                    >
+                      Effacer
+                    </button>
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={locationStatus === "locating"}
+                  onClick={requestLocation}
+                  className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 disabled:opacity-60"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <IconCrosshair className="h-5 w-5 shrink-0 text-slate-900" />
+                    <span className="text-[15px] font-medium text-slate-900">
+                      Position GPS
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 text-sm font-semibold",
+                      locationStatus === "denied" ? "text-rose-600" : "text-brand-700",
+                    )}
+                  >
+                    {locationStatus === "locating"
+                      ? "Localisation…"
+                      : locationStatus === "denied"
+                        ? "Refusée · Réessayer"
+                        : "Activer"}
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-app-heading">
+            <h2
+              id="settings-app-heading"
+              className="mb-2 px-1 text-sm font-semibold text-slate-500"
+            >
+              Application &amp; Urgence
+            </h2>
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <a
+                href="/kene-android.apk"
+                download
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+              >
+                <span className="flex items-center gap-3.5">
+                  <IconSmartphone className="h-5 w-5 shrink-0 text-slate-900" />
+                  <span className="text-[15px] font-medium text-slate-900">
+                    Télécharger pour Android (.apk)
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </a>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void handleInstall()}
+                  aria-expanded={showInstallTip}
+                  className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <IconDownload className="h-5 w-5 shrink-0 text-slate-900" />
+                    <span className="text-[15px] font-medium text-slate-900">
+                      Ajouter à l&apos;écran d&apos;accueil
+                    </span>
+                  </span>
+                  {isPwaInstalled ? (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                      Installée
+                    </span>
+                  ) : (
+                    <span className="text-sm font-semibold text-brand-700">
+                      Installer
+                    </span>
+                  )}
+                </button>
+                {showInstallTip && !isPwaInstalled ? (
+                  <p className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-sm leading-relaxed text-slate-600">
+                    Sur Android (Chrome) : menu ⋮ → Installer l&apos;application. Sur
+                    iPhone (Safari) : bouton Partager → Sur l&apos;écran d&apos;accueil.
+                  </p>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+              >
+                <span className="flex items-center gap-3.5">
+                  <IconShare className="h-5 w-5 shrink-0 text-slate-900" />
+                  <span className="text-[15px] font-medium text-slate-900">
+                    Partager Kéné
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </button>
+
+              <a
+                href="tel:185"
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-rose-50/60"
+              >
+                <span className="flex items-center gap-3.5">
+                  <IconPhone className="h-5 w-5 shrink-0 text-rose-600" />
+                  <span className="text-[15px] font-semibold text-rose-700">
+                    Appeler le SAMU (185)
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-rose-400" />
+              </a>
+            </div>
+          </section>
+
+          <section aria-labelledby="settings-pro-heading">
+            <h2
+              id="settings-pro-heading"
+              className="mb-2 px-1 text-sm font-semibold text-slate-500"
+            >
+              Espace Professionnel
             </h2>
             <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
               <button
@@ -138,7 +314,7 @@ export default function SettingsView({
                   <span className="truncate text-[15px] font-medium text-slate-900">
                     {session?.type === "pharmacy"
                       ? session.establishmentName
-                      : "Se connecter / Compte Pharmacie"}
+                      : "Espace Pharmacien"}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -178,243 +354,45 @@ export default function SettingsView({
                   onClick={async () => {
                     await signOut();
                     notify("Déconnecté.");
-                    onOpenAccount();
                   }}
                   className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
                 >
                   <span className="flex items-center gap-3.5">
                     <IconLogout className="h-5 w-5 shrink-0 text-slate-900" />
                     <span className="text-[15px] font-medium text-slate-900">
-                      Changer de compte / Se déconnecter
+                      Se déconnecter
                     </span>
                   </span>
                   <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                 </button>
               ) : null}
-            </div>
-          </section>
-
-          <section aria-labelledby="settings-prefs-heading">
-            <h2
-              id="settings-prefs-heading"
-              className="mb-2 px-1 text-sm font-semibold text-slate-500"
-            >
-              Préférences
-            </h2>
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-3">
-                <label
-                  htmlFor="preferred-quartier"
-                  className="flex items-center gap-3.5 text-[15px] font-medium text-slate-900"
-                >
-                  <IconMapPin className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span>Commune par défaut</span>
-                </label>
-                <select
-                  id="preferred-quartier"
-                  aria-label="Commune par défaut"
-                  value={activeQuartier}
-                  onChange={(event) => {
-                    setPreferredQuartier(event.target.value);
-                    notify("Commune par défaut enregistrée sur cet appareil.");
-                  }}
-                  className="max-w-[155px] rounded-xl bg-slate-100 px-3 py-2 text-right text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                >
-                  {quartiers.map((quartier) => (
-                    <option key={quartier} value={quartier}>
-                      {quartier === "Tous" ? "Tout Abidjan" : quartier}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="button"
-                disabled={locationStatus === "locating"}
-                onClick={() => {
-                  if (userLocation) {
-                    clearLocation();
-                    notify("Position GPS effacée.");
-                  } else {
-                    requestLocation();
-                  }
-                }}
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 disabled:opacity-60"
-              >
-                <span className="flex items-center gap-3.5">
-                  <IconCrosshair className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span className="text-[15px] font-medium text-slate-900">
-                    Position GPS locale
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 text-sm font-semibold",
-                    userLocation ? "text-brand-700" : "text-slate-500",
-                  )}
-                >
-                  {userLocation
-                    ? "Active · Effacer"
-                    : locationStatus === "locating"
-                      ? "Localisation…"
-                      : locationStatus === "denied"
-                        ? "Refusée"
-                        : "Activer"}
-                </span>
-              </button>
-
-              {hasLocalPrefs ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearPatientPrefs();
-                    notify("Préférences locales effacées.");
-                  }}
-                  className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-                >
-                  <span className="flex items-center gap-3.5">
-                    <IconTrash className="h-5 w-5 shrink-0 text-slate-900" />
-                    <span className="text-[15px] font-medium text-slate-900">
-                      Effacer favoris et recherches
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
-                    {favoritePharmacyIds.length} fav. · {recentSearches.length} rech.
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          </section>
-
-          <section aria-labelledby="settings-share-heading">
-            <h2
-              id="settings-share-heading"
-              className="mb-2 px-1 text-sm font-semibold text-slate-500"
-            >
-              Partager
-            </h2>
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <a
-                href="/kene-android.apk"
-                download
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-              >
-                <span className="flex items-center gap-3.5">
-                  <IconSmartphone className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span className="text-[15px] font-medium text-slate-900">
-                    Télécharger pour Android (.apk)
-                  </span>
-                </span>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </a>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => void handleInstall()}
-                  aria-expanded={showInstallTip}
-                  className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-                >
-                  <span className="flex items-center gap-3.5">
-                    <IconDownload className="h-5 w-5 shrink-0 text-slate-900" />
-                    <span className="text-[15px] font-medium text-slate-900">
-                      Installer l&apos;application
-                    </span>
-                  </span>
-                  {isPwaInstalled ? (
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                      Installée
-                    </span>
-                  ) : (
-                    <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                  )}
-                </button>
-                {showInstallTip && !isPwaInstalled ? (
-                  <p className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-sm leading-relaxed text-slate-600">
-                    Sur Android (Chrome) : menu ⋮ → Installer l&apos;application. Sur
-                    iPhone (Safari) : bouton Partager → Sur l&apos;écran d&apos;accueil.
-                  </p>
-                ) : null}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void handleShare()}
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-              >
-                <span className="flex items-center gap-3.5">
-                  <IconShare className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span className="text-[15px] font-medium text-slate-900">
-                    Inviter un proche à utiliser Kéné
-                  </span>
-                </span>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </button>
-            </div>
-          </section>
-
-          <section aria-labelledby="settings-support-heading">
-            <h2
-              id="settings-support-heading"
-              className="mb-2 px-1 text-sm font-semibold text-slate-500"
-            >
-              Support
-            </h2>
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <a
-                href="tel:185"
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-              >
-                <span className="flex items-center gap-3.5">
-                  <IconPhone className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span className="text-[15px] font-medium text-slate-900">
-                    Urgence vitale · Appeler le SAMU 185
-                  </span>
-                </span>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </a>
-
-              <button
-                type="button"
-                onClick={onFindNearby}
-                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-              >
-                <span className="flex items-center gap-3.5">
-                  <IconMapPin className="h-5 w-5 shrink-0 text-slate-900" />
-                  <span className="text-[15px] font-medium text-slate-900">
-                    Trouver les pharmacies à proximité
-                  </span>
-                </span>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </button>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowPrivacyNote((prev) => !prev)}
-                  aria-expanded={showPrivacyNote}
-                  className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
-                >
-                  <span className="flex items-center gap-3.5">
-                    <IconShield className="h-5 w-5 shrink-0 text-slate-900" />
-                    <span className="text-[15px] font-medium text-slate-900">
-                      Confidentialité &amp; informations
-                    </span>
-                  </span>
-                  <IconChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                </button>
-                {showPrivacyNote ? (
-                  <p className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-sm leading-relaxed text-slate-600">
-                    Aucune donnée personnelle (position GPS, recherches ou favoris)
-                    n&apos;est envoyée à nos serveurs : tout reste sur votre appareil.
-                    Outil d&apos;information uniquement — aucune vente ni réservation
-                    médicale.
-                  </p>
-                ) : null}
-              </div>
             </div>
           </section>
         </div>
+
+        <footer className="mt-8 space-y-3 px-1 text-center">
+          {hasLocalPrefs ? (
+            <button
+              type="button"
+              onClick={() => {
+                clearPatientPrefs();
+                notify("Favoris et recherches locales effacés.");
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 underline-offset-4 transition hover:text-slate-800 hover:underline"
+            >
+              <IconTrash className="h-3.5 w-3.5" />
+              <span>
+                Effacer mes favoris et recherches locales (
+                {favoritePharmacyIds.length} fav. · {recentSearches.length} rech.)
+              </span>
+            </button>
+          ) : null}
+
+          <p className="text-xs leading-relaxed text-slate-500">
+            Position GPS, favoris et recherches restent uniquement sur cet
+            appareil — outil d&apos;information sans vente ni réservation en ligne.
+          </p>
+        </footer>
       </div>
     </div>
   );

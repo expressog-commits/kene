@@ -268,7 +268,6 @@ export default function PrescriptionPhotoPanel({
   useEffect(() => {
     if (!recognizedText) return;
     setManualText(recognizedText);
-    setManualTextOpen(true);
   }, [recognizedText]);
 
   const stopCameraStream = useCallback(() => {
@@ -394,7 +393,6 @@ export default function PrescriptionPhotoPanel({
 
       if (extractedText) {
         setManualText(extractedText);
-        setManualTextOpen(true);
       }
 
       const matches = extractedText
@@ -410,6 +408,9 @@ export default function PrescriptionPhotoPanel({
       } else {
         setOcrStatus("unreadable");
         setDetectedCount(0);
+        if (extractedText) {
+          setManualTextOpen(true);
+        }
       }
     },
     [medicinesState, onAddMedicines, onPhotoChange],
@@ -583,25 +584,22 @@ export default function PrescriptionPhotoPanel({
         className="sr-only"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
+      <div className="space-y-2.5">
+        <div>
           <p className="text-sm font-bold text-slate-900">
-            Photo de l&apos;ordonnance
+            Scanner mon ordonnance
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
             <IconShield className="h-3.5 w-3.5 shrink-0 text-brand-700" />
-            <span>
-              Confidentialité : aucune photo n&apos;est conservée ; l&apos;image
-              sert uniquement à lire vos médicaments puis est supprimée.
-            </span>
+            <span>Photo privée · non enregistrée</span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={triggerPhotoCapture}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
           >
             <IconCamera className="h-4 w-4 shrink-0" />
             <span>Prendre en photo</span>
@@ -609,10 +607,10 @@ export default function PrescriptionPhotoPanel({
           <button
             type="button"
             onClick={() => galleryInputRef.current?.click()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
           >
             <IconImage className="h-4 w-4 shrink-0 text-slate-500" />
-            <span>Importer</span>
+            <span>Choisir une image</span>
           </button>
         </div>
       </div>
@@ -643,7 +641,7 @@ export default function PrescriptionPhotoPanel({
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
               <IconRotate className="h-3.5 w-3.5 shrink-0" />
-              <span>Pivoter 90°</span>
+              <span>Pivoter</span>
             </button>
             <button
               type="button"
@@ -652,14 +650,6 @@ export default function PrescriptionPhotoPanel({
             >
               <IconZoomIn className="h-3.5 w-3.5 shrink-0" />
               <span>Agrandir</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void analyzePrescriptionImage(photo.dataUrl, photo.file)}
-              disabled={analyzing}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-50"
-            >
-              <span>Relire</span>
             </button>
             <button
               type="button"
@@ -712,9 +702,7 @@ export default function PrescriptionPhotoPanel({
           aria-expanded={manualTextOpen}
           className="inline-flex min-h-[36px] items-center text-xs font-semibold text-brand-700 transition hover:text-brand-800"
         >
-          {manualTextOpen
-            ? "Masquer le texte lu / saisi"
-            : "Texte lu / saisi (modifier ou coller)"}
+          {manualTextOpen ? "Masquer le texte" : "Saisir ou corriger le texte"}
         </button>
 
         {manualTextOpen ? (

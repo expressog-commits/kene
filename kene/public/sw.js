@@ -1,4 +1,4 @@
-const CACHE_NAME = "kene-v14";
+const CACHE_NAME = "kene-v15";
 const PRECACHE_URLS = [
   "/offline",
   "/manifest.webmanifest",

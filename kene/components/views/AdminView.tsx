@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useStore } from "../store";
 import { Badge, Card, cn } from "../ui";
 import {
-  IconAlert,
   IconCheck,
   IconClock,
   IconLock,
@@ -14,7 +13,6 @@ import {
   IconSearch,
   IconShield,
   IconTrash,
-  IconUserCheck,
 } from "../icons";
 import { FEATURES } from "@/lib/features";
 import { timeAgo } from "@/lib/format";
@@ -281,34 +279,42 @@ export default function AdminView() {
 
   return (
     <div className="space-y-4">
-      <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-              <IconUserCheck className="h-5 w-5" />
+      <Card className="px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span className="font-semibold text-ink-900">
+              Validées : <span className="tabular-nums text-emerald-700">{counts.verified}</span>
             </span>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink-900">
-                Administration et modération Kéné
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                Vérifiez les numéros d&apos;agrément ONP / DPML avant
-                d&apos;autoriser la publication publique d&apos;une officine.
-              </p>
-            </div>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="font-semibold text-ink-900">
+              En attente : <span className="tabular-nums text-amber-700">{counts.pending}</span>
+            </span>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="font-semibold text-ink-900">
+              Suspendues : <span className="tabular-nums text-rose-700">{counts.suspended}</span>
+            </span>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-[11px] font-medium text-brand-800">
-              <IconLock className="h-3.5 w-3.5" />
-              {session.managerName}
-            </span>
+            <button
+              type="button"
+              aria-expanded={showCreateForm}
+              onClick={() => {
+                setShowCreateForm((prev) => !prev);
+                setCreateError(null);
+              }}
+              className="btn-primary px-4 py-2 text-xs"
+            >
+              {showCreateForm ? "Fermer le formulaire" : "+ Ajouter une pharmacie"}
+            </button>
             <button
               type="button"
               onClick={async () => {
                 await signOut();
                 notify("Déconnecté de l'espace administration.");
               }}
-              className="btn-secondary px-3 py-2 text-[11px]"
+              className="btn-secondary px-3 py-2 text-xs"
+              title={`Connecté en tant que ${session.managerName}`}
             >
               <IconLogout className="h-3.5 w-3.5" />
               Quitter
@@ -317,102 +323,13 @@ export default function AdminView() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          {
-            label: "Officines validées",
-            value: String(counts.verified),
-            sub: "visibles patients",
-            tone: "green" as const,
-          },
-          {
-            label: "En attente",
-            value: String(counts.pending),
-            sub: counts.pending > 0 ? "à vérifier" : "aucune en attente",
-            tone: counts.pending > 0 ? ("amber" as const) : ("green" as const),
-          },
-          {
-            label: "Suspendues",
-            value: String(counts.suspended),
-            sub: "masquées du public",
-            tone:
-              counts.suspended > 0 ? ("red" as const) : ("neutral" as const),
-          },
-          {
-            label: "Médicaments au catalogue",
-            value: String(state.medicines.length),
-            sub: "références suivies",
-            tone: "neutral" as const,
-          },
-        ].map((card) => (
-          <Card key={card.label} className="p-4 sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              {card.label}
-            </p>
-            <div className="mt-2.5 flex flex-wrap items-end justify-between gap-2">
-              <p className="text-xl font-semibold tracking-tight text-ink-900 sm:text-2xl">
-                {card.value}
-              </p>
-              <Badge tone={card.tone}>{card.sub}</Badge>
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {counts.pending > 0 ? (
-        <div className="flex flex-col gap-3 rounded-2xl bg-ink-900 px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sun-400/20 text-sun-300">
-              <IconAlert className="h-5 w-5" />
-            </span>
-            <p className="text-xs sm:text-sm">
-              <span className="font-semibold">
-                {counts.pending} officine{counts.pending > 1 ? "s" : ""} en
-                attente
-              </span>{" "}
-              — invisible{counts.pending > 1 ? "s" : ""} dans la recherche
-              patient tant que la vérification n&apos;est pas validée.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("pending")}
-            className="btn w-full shrink-0 bg-white px-4 py-2 text-xs text-ink-900 hover:bg-slate-100 sm:w-auto"
-          >
-            Filtrer en attente
-          </button>
-        </div>
-      ) : null}
-
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-ink-900">
-              Officines inscrites
-            </h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              Contrôlez le statut de chaque pharmacie sur la plateforme.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] text-slate-500">
-              {filteredPharmacies.length} affichée
-              {filteredPharmacies.length > 1 ? "s" : ""} sur {counts.total}
-            </span>
-            <button
-              type="button"
-              aria-expanded={showCreateForm}
-              onClick={() => {
-                setShowCreateForm((prev) => !prev);
-                setCreateError(null);
-              }}
-              className="btn-primary px-3 py-2 text-xs"
-            >
-              {showCreateForm
-                ? "Fermer le formulaire"
-                : "+ Ajouter une pharmacie réelle"}
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-ink-900">Officines</h2>
+          <span className="text-xs text-slate-500">
+            {filteredPharmacies.length} affichée
+            {filteredPharmacies.length > 1 ? "s" : ""} sur {counts.total}
+          </span>
         </div>
 
         {showCreateForm ? (
@@ -662,8 +579,8 @@ export default function AdminView() {
           >
             {(
               [
-                { key: "pending", label: `En attente (${counts.pending})` },
                 { key: "all", label: `Toutes (${counts.total})` },
+                { key: "pending", label: `En attente (${counts.pending})` },
                 { key: "verified", label: `Validées (${counts.verified})` },
                 { key: "suspended", label: `Suspendues (${counts.suspended})` },
               ] as const
@@ -728,7 +645,7 @@ export default function AdminView() {
                 }}
                 className="btn-primary mt-4 px-4 py-2 text-xs"
               >
-                + Ajouter une pharmacie réelle
+                + Ajouter une pharmacie
               </button>
             ) : null}
           </div>
@@ -832,22 +749,6 @@ export default function AdminView() {
                     <button
                       type="button"
                       disabled={
-                        isBusy || pharmacy.verificationStatus === "pending"
-                      }
-                      onClick={() =>
-                        handleVerification(
-                          pharmacy.id,
-                          pharmacy.name,
-                          "pending",
-                        )
-                      }
-                      className="btn-secondary px-3 py-2 text-[11px]"
-                    >
-                      Mettre en attente
-                    </button>
-                    <button
-                      type="button"
-                      disabled={
                         isBusy || pharmacy.verificationStatus === "suspended"
                       }
                       onClick={() =>
@@ -897,175 +798,179 @@ export default function AdminView() {
         )}
       </Card>
 
-      <Card className="p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-ink-900">
-              Journal d&apos;activité récent
-            </h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              Dernières actions enregistrées en base SQLite / Prisma.
-            </p>
-          </div>
-          <span className="text-[11px] text-slate-500">
-            {state.activity.length} entrée{state.activity.length > 1 ? "s" : ""}
-          </span>
-        </div>
-
-        {state.activity.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
-            Aucune activité enregistrée pour le moment.
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-slate-100">
-            {state.activity.slice(0, 15).map((entry) => {
-              const kindMeta = ACTIVITY_KIND_META[entry.kind];
-              return (
-                <li
-                  key={entry.id}
-                  className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Badge tone={kindMeta.tone} className="shrink-0">
-                      {kindMeta.label}
-                    </Badge>
-                    <p className="min-w-0 break-words text-xs text-ink-900">
-                      {entry.label}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-[11px] text-slate-500">
-                    {timeAgo(entry.at)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
-
-      <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-              <IconLock className="h-5 w-5" />
+      <details className="card group overflow-hidden">
+        <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink-900 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span>Journal d&apos;activité</span>
+          <span className="flex items-center gap-2 text-xs font-normal text-slate-500">
+            <span>
+              {state.activity.length} entrée{state.activity.length > 1 ? "s" : ""}
             </span>
+            <span className="group-open:hidden">Afficher</span>
+            <span className="hidden group-open:inline">Masquer</span>
+          </span>
+        </summary>
+
+        <div className="border-t border-slate-100 p-4 sm:p-5">
+          {state.activity.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
+              Aucune activité enregistrée pour le moment.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {state.activity.slice(0, 15).map((entry) => {
+                const kindMeta = ACTIVITY_KIND_META[entry.kind];
+                return (
+                  <li
+                    key={entry.id}
+                    className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Badge tone={kindMeta.tone} className="shrink-0">
+                        {kindMeta.label}
+                      </Badge>
+                      <p className="min-w-0 break-words text-xs text-ink-900">
+                        {entry.label}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[11px] text-slate-500">
+                      {timeAgo(entry.at)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </details>
+
+      <details className="card group overflow-hidden">
+        <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink-900 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2">
+            <IconLock className="h-4 w-4 text-brand-600" />
+            <span>Sécurité du compte administrateur / Changer le code</span>
+          </span>
+          <span className="text-xs font-normal text-slate-500">
+            <span className="group-open:hidden">Afficher</span>
+            <span className="hidden group-open:inline">Masquer</span>
+          </span>
+        </summary>
+
+        <div className="border-t border-slate-100 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink-900">
-                Compte administrateur
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="text-xs font-medium text-ink-900">
                 {session.managerName} · {session.role}
               </p>
               <p className="mt-0.5 break-all text-[11px] text-slate-500">
                 {session.email} · connecté {timeAgo(session.signedInAt)}
               </p>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut();
-              notify("Déconnecté de l'espace administration.");
-            }}
-            className="btn-secondary w-full whitespace-nowrap text-xs sm:w-auto"
-          >
-            <IconLogout className="h-4 w-4" />
-            Se déconnecter
-          </button>
-        </div>
-
-        <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <div>
-            <label className="label" htmlFor="admin-current-code">
-              Code actuel
-            </label>
-            <input
-              id="admin-current-code"
-              type="password"
-              autoComplete="current-password"
-              className="input"
-              value={currentCode}
-              onChange={(event) => {
-                setCurrentCode(event.target.value);
-                setCodeError(null);
-                setCodeSaved(false);
+            <button
+              type="button"
+              onClick={async () => {
+                await signOut();
+                notify("Déconnecté de l'espace administration.");
               }}
-            />
+              className="btn-secondary w-full whitespace-nowrap text-xs sm:w-auto"
+            >
+              <IconLogout className="h-4 w-4" />
+              Se déconnecter
+            </button>
           </div>
-          <div>
-            <label className="label" htmlFor="admin-next-code">
-              Nouveau code (6 à 72 caractères)
-            </label>
-            <input
-              id="admin-next-code"
-              type="password"
-              autoComplete="new-password"
-              className="input"
-              value={nextCode}
-              onChange={(event) => {
-                setNextCode(event.target.value);
+
+          <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div>
+              <label className="label" htmlFor="admin-current-code">
+                Code actuel
+              </label>
+              <input
+                id="admin-current-code"
+                type="password"
+                autoComplete="current-password"
+                className="input"
+                value={currentCode}
+                onChange={(event) => {
+                  setCurrentCode(event.target.value);
+                  setCodeError(null);
+                  setCodeSaved(false);
+                }}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="admin-next-code">
+                Nouveau code (6 à 72 caractères)
+              </label>
+              <input
+                id="admin-next-code"
+                type="password"
+                autoComplete="new-password"
+                className="input"
+                value={nextCode}
+                onChange={(event) => {
+                  setNextCode(event.target.value);
+                  setCodeError(null);
+                  setCodeSaved(false);
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={codeBusy}
+              onClick={async () => {
+                if (codeBusy) return;
+                const trimmedNext = nextCode.trim();
+                if (trimmedNext.length < 6 || trimmedNext.length > 72) {
+                  setCodeError(
+                    "Le nouveau code doit contenir entre 6 et 72 caractères.",
+                  );
+                  setCodeSaved(false);
+                  return;
+                }
+                setCodeBusy(true);
+                const result = await changeAccessCode(currentCode, nextCode);
+                setCodeBusy(false);
+                if (!result.ok) {
+                  setCodeError(result.error ?? "Modification impossible.");
+                  setCodeSaved(false);
+                  return;
+                }
+                setCurrentCode("");
+                setNextCode("");
                 setCodeError(null);
-                setCodeSaved(false);
+                setCodeSaved(true);
+                notify("Code d'accès administrateur mis à jour.");
               }}
-            />
+              className="btn-primary w-full text-xs sm:w-auto"
+            >
+              <IconCheck className="h-4 w-4" />
+              {codeBusy ? "Enregistrement…" : "Changer le code"}
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={codeBusy}
-            onClick={async () => {
-              if (codeBusy) return;
-              const trimmedNext = nextCode.trim();
-              if (trimmedNext.length < 6 || trimmedNext.length > 72) {
-                setCodeError(
-                  "Le nouveau code doit contenir entre 6 et 72 caractères.",
-                );
-                setCodeSaved(false);
-                return;
-              }
-              setCodeBusy(true);
-              const result = await changeAccessCode(currentCode, nextCode);
-              setCodeBusy(false);
-              if (!result.ok) {
-                setCodeError(result.error ?? "Modification impossible.");
-                setCodeSaved(false);
-                return;
-              }
-              setCurrentCode("");
-              setNextCode("");
-              setCodeError(null);
-              setCodeSaved(true);
-              notify("Code d'accès administrateur mis à jour.");
-            }}
-            className="btn-primary w-full text-xs sm:w-auto"
-          >
-            <IconCheck className="h-4 w-4" />
-            {codeBusy ? "Enregistrement…" : "Changer le code"}
-          </button>
+
+          {codeError ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+            >
+              {codeError}
+            </p>
+          ) : null}
+          {codeSaved ? (
+            <p
+              role="status"
+              className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-800"
+            >
+              Code d&apos;accès enregistré. Utilisez-le à la prochaine connexion.
+            </p>
+          ) : null}
+
+          <p className="mt-4 flex items-center gap-1.5 text-[10px] leading-relaxed text-slate-500">
+            <IconShield className="h-3.5 w-3.5 shrink-0 text-brand-500" />
+            Les changements de statut de validation s&apos;appliquent
+            immédiatement sur la recherche publique des patients.
+          </p>
         </div>
-
-        {codeError ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
-          >
-            {codeError}
-          </p>
-        ) : null}
-        {codeSaved ? (
-          <p
-            role="status"
-            className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-800"
-          >
-            Code d&apos;accès enregistré. Utilisez-le à la prochaine connexion.
-          </p>
-        ) : null}
-
-        <p className="mt-4 flex items-center gap-1.5 text-[10px] leading-relaxed text-slate-500">
-          <IconShield className="h-3.5 w-3.5 shrink-0 text-brand-500" />
-          Les changements de statut de validation s&apos;appliquent
-          immédiatement sur la recherche publique des patients.
-        </p>
-      </Card>
+      </details>
     </div>
   );
 }

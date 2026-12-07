@@ -14,9 +14,7 @@ import {
   IconClock,
   IconClose,
   IconCrosshair,
-  IconDownload,
   IconList,
-  IconLogo,
   IconMap,
   IconMapPin,
   IconMic,
@@ -25,11 +23,9 @@ import {
   IconPhone,
   IconPill,
   IconPlus,
-  IconRotate,
   IconSearch,
   IconSettings,
   IconShare,
-  IconSmartphone,
   IconStar,
   IconWhatsApp,
 } from "../icons";
@@ -99,11 +95,7 @@ const HEALTH_CHIPS: Array<{ label: string; search: string }> = [
   { label: "Paludisme", search: "Paludisme" },
   { label: "Fièvre & douleur", search: "Douleur fièvre" },
   { label: "Sirop enfant", search: "Sirop enfant" },
-  { label: "Paracétamol", search: "Paracétamol" },
-  { label: "Ventre & SRO", search: "Digestion" },
   { label: "Toux & rhume", search: "Respiratoire" },
-  { label: "Grossesse & fer", search: "Grossesse" },
-  { label: "Tension & diabète", search: "Tension" },
 ];
 
 const CARD_PATTERN = {
@@ -335,14 +327,14 @@ function PharmacyRowActions({
   };
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
       <a
         href={mapsUrl}
         target="_blank"
         rel="noreferrer"
         onClick={(event) => event.stopPropagation()}
         className={cn(
-          "inline-flex h-11 min-h-[44px] min-w-[96px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[13px] font-bold transition active:scale-[0.98] sm:min-w-0 sm:flex-none",
+          "inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]",
           primaryDirections
             ? "bg-brand-700 text-white hover:bg-brand-800"
             : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
@@ -354,7 +346,7 @@ function PharmacyRowActions({
       <a
         href={`tel:${pharmacy.phone.replace(/\s/g, "")}`}
         onClick={(event) => event.stopPropagation()}
-        className="inline-flex h-11 min-h-[44px] min-w-[96px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-bold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98] sm:min-w-0 sm:flex-none"
+        className="inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]"
       >
         <IconPhone className="h-4 w-4 shrink-0" />
         Appeler
@@ -364,25 +356,33 @@ function PharmacyRowActions({
         target="_blank"
         rel="noreferrer"
         onClick={(event) => event.stopPropagation()}
-        className="inline-flex h-11 min-h-[44px] min-w-[96px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-50 px-3 text-[13px] font-bold text-emerald-800 transition hover:bg-emerald-100 active:scale-[0.98] sm:min-w-0 sm:flex-none"
+        className="inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]"
       >
         <IconWhatsApp className="h-4 w-4 shrink-0" />
         WhatsApp
       </a>
-      <button
-        type="button"
-        onClick={(event) => void handleShare(event)}
-        aria-label={
-          prescriptionFile
-            ? `Joindre l'ordonnance pour ${pharmacy.name}`
-            : `Partager ${pharmacy.name}`
-        }
-        className="inline-flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] sm:bg-white sm:text-[13px]"
-      >
-        <IconShare className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-        {prescriptionFile ? "Joindre ordonnance" : "Partager"}
-      </button>
-      <span className="ml-auto text-[11px] text-slate-400">
+      {prescriptionFile ? (
+        <button
+          type="button"
+          onClick={(event) => void handleShare(event)}
+          aria-label={`Joindre la photo d'ordonnance pour ${pharmacy.name}`}
+          className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] sm:bg-white sm:text-[13px]"
+        >
+          <IconShare className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+          <span>Joindre photo</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={(event) => void handleShare(event)}
+          aria-label={`Partager ${pharmacy.name}`}
+          title={`Partager ${pharmacy.name}`}
+          className="inline-flex h-11 min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 active:scale-[0.98]"
+        >
+          <IconShare className="h-4 w-4 shrink-0" />
+        </button>
+      )}
+      <span className="ml-auto shrink-0 text-[11px] text-slate-400">
         {timestampText}
       </span>
     </div>
@@ -401,8 +401,8 @@ export default function Search({
   accountLabel,
   isOffline,
   saving,
-  canInstallPwa,
-  onInstallPwa,
+  canInstallPwa: _canInstallPwa,
+  onInstallPwa: _onInstallPwa,
 }: {
   initialQuery?: string;
   onConsumeInitialQuery?: () => void;
@@ -428,10 +428,8 @@ export default function Search({
     toggleFavoritePharmacy,
     recentSearches,
     addRecentSearch,
-    clearRecentSearches,
     preferredQuartier,
     cachedAt,
-    refresh,
     notify,
   } = useStore();
 
@@ -446,9 +444,8 @@ export default function Search({
   const [query, setQuery] = useState("");
   const [listQuery, setListQuery] = useState("");
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
-  const [customRxNote, setCustomRxNote] = useState("");
+  const [customRxItems, setCustomRxItems] = useState<string[]>([]);
   const [rxHydrated, setRxHydrated] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [prescriptionPhoto, setPrescriptionPhoto] =
     useState<PrescriptionPhotoData | null>(null);
   const [cameraTrigger, setCameraTrigger] = useState(0);
@@ -456,7 +453,6 @@ export default function Search({
   const [hoveredPharmacyId, setHoveredPharmacyId] = useState<string | null>(null);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
-  const [showInstallPanel, setShowInstallPanel] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const modeRef = useRef<SearchMode>(mode);
   const selectedMedicineIdsRef = useRef<string[]>(selectedMedicineIds);
@@ -488,8 +484,26 @@ export default function Search({
         }
       }
       const rawNote = window.sessionStorage.getItem(RX_NOTE_STORAGE_KEY);
-      if (typeof rawNote === "string" && rawNote.length > 0) {
-        setCustomRxNote(rawNote);
+      if (typeof rawNote === "string" && rawNote.trim().length > 0) {
+        try {
+          const parsedNote = JSON.parse(rawNote);
+          if (Array.isArray(parsedNote)) {
+            const validCustom = parsedNote
+              .filter(
+                (item): item is string =>
+                  typeof item === "string" && item.trim().length > 0,
+              )
+              .map((item) => item.trim())
+              .slice(0, MAX_LIST_ITEMS);
+            if (validCustom.length > 0) {
+              setCustomRxItems(validCustom);
+            }
+          } else {
+            setCustomRxItems([rawNote.trim()]);
+          }
+        } catch {
+          setCustomRxItems([rawNote.trim()]);
+        }
       }
     } catch {
       // Ignore sessionStorage read errors
@@ -517,15 +531,18 @@ export default function Search({
   useEffect(() => {
     if (!rxHydrated || typeof window === "undefined") return;
     try {
-      if (customRxNote) {
-        window.sessionStorage.setItem(RX_NOTE_STORAGE_KEY, customRxNote);
+      if (customRxItems.length > 0) {
+        window.sessionStorage.setItem(
+          RX_NOTE_STORAGE_KEY,
+          JSON.stringify(customRxItems),
+        );
       } else {
         window.sessionStorage.removeItem(RX_NOTE_STORAGE_KEY);
       }
     } catch {
       // Ignore sessionStorage write errors
     }
-  }, [rxHydrated, customRxNote]);
+  }, [rxHydrated, customRxItems]);
 
   useEffect(() => {
     return () => {
@@ -645,9 +662,7 @@ export default function Search({
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyDuty, setOnlyDuty] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [sortBy, setSortBy] = useState<"distance" | "price" | "freshness">(
-    "distance",
-  );
+  const [sortBy, setSortBy] = useState<"distance" | "price">("distance");
 
   useEffect(() => {
     if (!initialOnlyDuty) return;
@@ -871,26 +886,42 @@ export default function Search({
     return Array.from(seen.values()).map((entry) => entry.marker);
   }, [rows]);
 
-  const trimmedCustomRxNote = customRxNote.trim();
+  const dedupedRecentSearches = useMemo(() => {
+    const blocked = new Set(
+      HEALTH_CHIPS.flatMap((chip) => [
+        chip.label.trim().toLowerCase(),
+        chip.search.trim().toLowerCase(),
+      ]),
+    );
+    const result: string[] = [];
+    for (const raw of recentSearches) {
+      const term = raw.trim();
+      if (!term) continue;
+      const normalized = term.toLowerCase();
+      if (blocked.has(normalized)) continue;
+      blocked.add(normalized);
+      result.push(term);
+      if (result.length >= 2) break;
+    }
+    return result;
+  }, [recentSearches]);
 
   const sharedRxNames = useMemo(
     () =>
       [
         ...selectedMedicines.map((medicine) => medicine.name),
-        ...(trimmedCustomRxNote ? [trimmedCustomRxNote] : []),
+        ...customRxItems,
       ].join(", "),
-    [selectedMedicines, trimmedCustomRxNote],
+    [selectedMedicines, customRxItems],
   );
 
   const listSummaryText = useMemo(
     () =>
       [
         ...selectedMedicines.map((medicine) => `• ${medicine.name}`),
-        ...(trimmedCustomRxNote
-          ? [`• ${trimmedCustomRxNote} (hors catalogue)`]
-          : []),
+        ...customRxItems.map((item) => `• ${item} (hors catalogue)`),
       ].join("\n"),
-    [selectedMedicines, trimmedCustomRxNote],
+    [selectedMedicines, customRxItems],
   );
 
   const listMapMarkers = useMemo<PharmacyMapMarker[]>(() => {
@@ -963,13 +994,13 @@ export default function Search({
       notify(`${medicine.name} est déjà dans votre ordonnance.`);
       return;
     }
-    if (selectedMedicineIds.length >= MAX_LIST_ITEMS) {
+    if (selectedMedicineIds.length + customRxItems.length >= MAX_LIST_ITEMS) {
       notify(`Maximum ${MAX_LIST_ITEMS} médicaments par ordonnance.`);
       return;
     }
     setSelectedMedicineIds((previous) => [...previous, medicineId]);
     notify(
-      `${medicine.name} ajouté (${selectedMedicineIds.length + 1}/${MAX_LIST_ITEMS}).`,
+      `${medicine.name} ajouté (${selectedMedicineIds.length + customRxItems.length + 1}/${MAX_LIST_ITEMS}).`,
     );
   };
 
@@ -1026,17 +1057,38 @@ export default function Search({
     setSelectedMedicineIds((previous) => previous.filter((id) => id !== medicineId));
   };
 
+  const addCustomRxItem = (rawTerm: string) => {
+    const term = rawTerm.trim();
+    if (!term) return;
+    if (
+      customRxItems.some((item) => item.toLowerCase() === term.toLowerCase())
+    ) {
+      notify(`« ${term} » est déjà dans votre ordonnance.`);
+      return;
+    }
+    if (selectedMedicineIds.length + customRxItems.length >= MAX_LIST_ITEMS) {
+      notify(`Maximum ${MAX_LIST_ITEMS} médicaments par ordonnance.`);
+      return;
+    }
+    setCustomRxItems((previous) => [...previous, term]);
+    setListQuery("");
+    notify(`« ${term} » ajouté au message WhatsApp.`);
+  };
+
+  const removeCustomRxItem = (term: string) => {
+    setCustomRxItems((previous) => previous.filter((item) => item !== term));
+  };
+
   const copySelectedList = () => {
-    if (selectedMedicines.length === 0 && !trimmedCustomRxNote) return;
+    if (selectedMedicines.length === 0 && customRxItems.length === 0) return;
     const lines = [
       ...selectedMedicines.map(
         (medicine, idx) => `${idx + 1}. ${medicine.name} — ${medicine.form}`,
       ),
-      ...(trimmedCustomRxNote
-        ? [
-            `${selectedMedicines.length + 1}. ${trimmedCustomRxNote} (hors catalogue)`,
-          ]
-        : []),
+      ...customRxItems.map(
+        (item, idx) =>
+          `${selectedMedicines.length + idx + 1}. ${item} (hors catalogue)`,
+      ),
     ];
     void navigator.clipboard
       ?.writeText(`Ordonnance Kéné :\n${lines.join("\n")}`)
@@ -1044,32 +1096,33 @@ export default function Search({
       .catch(() => notify("Copie impossible sur ce navigateur."));
   };
 
-  const handleRefresh = async () => {
-    if (refreshing) return;
-    setRefreshing(true);
-    try {
-      await refresh();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const uniqueRowPharmacies = useMemo(
     () => new Set(rows.map((row) => row.pharmacy.id)).size,
     [rows],
   );
   const hasSingleQuery = Boolean(query.trim());
+  const totalRxCount = selectedMedicineIds.length + customRxItems.length;
   const canShowMobileMap =
     (mode === "single" &&
       (hasSingleQuery ? rows.length > 0 : nearbyPharmacies.length > 0)) ||
     (mode === "list" &&
-      selectedMedicineIds.length > 0 &&
-      listResults.length > 0);
+      ((selectedMedicineIds.length > 0 && listResults.length > 0) ||
+        (selectedMedicineIds.length === 0 &&
+          customRxItems.length > 0 &&
+          nearbyPharmacies.length > 0)));
   const completeListCount = listResults.filter((item) => item.complete).length;
+  const showSortControls =
+    (mode === "single" && hasSingleQuery && rows.length >= 2) ||
+    (mode === "list" &&
+      selectedMedicineIds.length > 0 &&
+      listResults.length >= 2);
 
   const feedTitle = useMemo(() => {
     if (mode === "list") {
       if (selectedMedicineIds.length === 0) {
+        if (customRxItems.length > 0) {
+          return `${nearbyPharmacies.length} pharmacie${nearbyPharmacies.length > 1 ? "s" : ""} à contacter`;
+        }
         return "Sélectionnez vos médicaments";
       }
       if (listResults.length === 0) {
@@ -1090,6 +1143,7 @@ export default function Search({
   }, [
     mode,
     selectedMedicineIds.length,
+    customRxItems.length,
     listResults.length,
     completeListCount,
     hasSingleQuery,
@@ -1098,16 +1152,6 @@ export default function Search({
     query,
     nearbyPharmacies.length,
   ]);
-
-  const handleToggleMapAction = () => {
-    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
-      setDisplay("list");
-      mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      notify("La carte d'Abidjan est affichée à droite.");
-      return;
-    }
-    setDisplay((prev) => (prev === "map" ? "list" : "map"));
-  };
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F4F5F7]">
@@ -1173,7 +1217,9 @@ export default function Search({
                   : "Mon ordonnance"}
               </h1>
               <p className="mt-0.5 text-xs font-medium text-emerald-100/90 tabular-nums">
-                {visiblePharmacies.length} pharmacies · {dutyCount} de garde 24h/24
+                {visiblePharmacies.length === 0
+                  ? "Trouvez vos médicaments à Abidjan"
+                  : `${visiblePharmacies.length} pharmacie${visiblePharmacies.length > 1 ? "s" : ""} · ${dutyCount} de garde 24h/24`}
               </p>
             </div>
           </header>
@@ -1362,21 +1408,14 @@ export default function Search({
                 ) : null}
               </div>
             </div>
-
-            <div className="mt-2.5 flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold text-white/95">
-                Accès libre · Sans inscription
-              </span>
-              <IconLogo className="h-6 w-6 text-white/95" />
-            </div>
           </section>
 
-          {/* 3. White Rounded Sheet: Zero-Duplicate 2×4 Circular Pastel Icon Grid */}
+          {/* 3. White Rounded Sheet: 4-Action Quick Shortcuts */}
           <section
             aria-label="Raccourcis rapides"
             className="-mt-4 rounded-t-[28px] bg-white px-4 pb-5 pt-8"
           >
-            <div className="grid grid-cols-4 gap-x-2 gap-y-4">
+            <div className="grid grid-cols-4 gap-x-2 gap-y-3">
               <button
                 type="button"
                 onClick={() => setOnlyDuty((value) => !value)}
@@ -1430,25 +1469,6 @@ export default function Search({
 
               <button
                 type="button"
-                onClick={() => setOnlyOpen((value) => !value)}
-                aria-pressed={onlyOpen}
-                className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-              >
-                <span
-                  className={cn(
-                    "flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 transition group-active:scale-95",
-                    onlyOpen && "ring-2 ring-brand-700 ring-offset-2",
-                  )}
-                >
-                  <IconPharmacy className="h-6 w-6" />
-                </span>
-                <span className="text-xs font-bold leading-tight text-slate-800">
-                  Ouvertes
-                </span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => {
                   if (mode === "single") {
                     setCameraTrigger(0);
@@ -1469,9 +1489,9 @@ export default function Search({
                   )}
                 >
                   <IconList className="h-6 w-6" />
-                  {selectedMedicineIds.length > 0 ? (
+                  {totalRxCount > 0 ? (
                     <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-violet-700 px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-white">
-                      {selectedMedicineIds.length}
+                      {totalRxCount}
                     </span>
                   ) : null}
                 </span>
@@ -1482,186 +1502,70 @@ export default function Search({
 
               <button
                 type="button"
-                onClick={handleToggleMapAction}
-                aria-pressed={display === "map"}
+                onClick={() => setOnlyOpen((value) => !value)}
+                aria-pressed={onlyOpen}
                 className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
               >
                 <span
                   className={cn(
-                    "flex h-14 w-14 items-center justify-center rounded-full bg-teal-100 text-teal-700 transition group-active:scale-95",
-                    display === "map" && "ring-2 ring-brand-700 ring-offset-2",
+                    "flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 transition group-active:scale-95",
+                    onlyOpen && "ring-2 ring-brand-700 ring-offset-2",
                   )}
                 >
-                  <IconMap className="h-6 w-6" />
+                  <IconPharmacy className="h-6 w-6" />
                 </span>
                 <span className="text-xs font-bold leading-tight text-slate-800">
-                  Carte
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (favoritePharmacyIds.length === 0) {
-                    notify(
-                      "Touchez l'étoile d'une pharmacie pour l'ajouter à vos favoris.",
-                    );
-                    return;
-                  }
-                  setOnlyFavorites((value) => !value);
-                }}
-                aria-pressed={onlyFavorites}
-                className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-              >
-                <span
-                  className={cn(
-                    "relative flex h-14 w-14 items-center justify-center rounded-full bg-pink-100 text-pink-600 transition group-active:scale-95",
-                    onlyFavorites && "ring-2 ring-brand-700 ring-offset-2",
-                  )}
-                >
-                  <IconStar filled={onlyFavorites} className="h-6 w-6" />
-                  {favoritePharmacyIds.length > 0 ? (
-                    <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-pink-600 px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-white">
-                      {favoritePharmacyIds.length}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="text-xs font-bold leading-tight text-slate-800">
-                  Favoris
-                </span>
-              </button>
-
-              <a
-                href="tel:185"
-                className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-              >
-                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-700 transition group-active:scale-95">
-                  <IconPhone className="h-6 w-6" />
-                </span>
-                <span className="text-xs font-bold leading-tight text-slate-800">
-                  SAMU 185
-                </span>
-              </a>
-
-              <button
-                type="button"
-                onClick={() => setShowInstallPanel((prev) => !prev)}
-                aria-expanded={showInstallPanel}
-                className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-              >
-                <span
-                  className={cn(
-                    "flex h-14 w-14 items-center justify-center rounded-full bg-indigo-100 text-indigo-700 transition group-active:scale-95",
-                    showInstallPanel && "ring-2 ring-brand-700 ring-offset-2",
-                  )}
-                >
-                  <IconSmartphone className="h-6 w-6" />
-                </span>
-                <span className="text-xs font-bold leading-tight text-slate-800">
-                  Installer
+                  Ouvertes
                 </span>
               </button>
             </div>
 
-            {showInstallPanel ? (
-              <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      Installer Kéné sur votre téléphone
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      Accès rapide même avec une faible connexion.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowInstallPanel(false)}
-                    aria-label="Fermer le panneau d'installation"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-800"
-                  >
-                    <IconClose className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="mt-3 flex flex-col gap-2">
-                  <a
-                    href="/kene-android.apk"
-                    download
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.98]"
-                  >
-                    <IconSmartphone className="h-5 w-5 shrink-0" />
-                    <span>Télécharger pour Android (.apk)</span>
-                  </a>
-
-                  {canInstallPwa && onInstallPwa ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onInstallPwa();
-                        setShowInstallPanel(false);
-                      }}
-                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50 active:scale-[0.98]"
-                    >
-                      <IconDownload className="h-4 w-4 shrink-0" />
-                      <span>Ajouter à l&apos;écran d&apos;accueil</span>
-                    </button>
-                  ) : (
-                    <p className="text-center text-[11px] text-slate-500">
-                      Sur iPhone (Safari) : bouton Partager → Sur l&apos;écran d&apos;accueil.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : null}
-
             {/* Single-row horizontal everyday health chips or prescription selection */}
             {mode === "single" ? (
               !hasSingleQuery ? (
-                <div className="mt-5 space-y-2">
-                  {recentSearches.length > 0 ? (
-                    <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-500">
-                        <IconClock className="h-3.5 w-3.5" />
-                        Récents :
-                      </span>
-                      {recentSearches.map((term) => (
-                        <button
-                          key={term}
-                          type="button"
-                          onClick={() => {
-                            setQuery(term);
-                            addRecentSearch(term);
-                          }}
-                          className="inline-flex h-[34px] shrink-0 items-center rounded-full border border-brand-200 bg-brand-50/70 px-3 text-xs font-semibold text-brand-800 transition hover:bg-brand-100 active:scale-[0.98]"
-                        >
-                          {term}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={clearRecentSearches}
-                        className="inline-flex h-[34px] shrink-0 items-center px-2 text-xs font-medium text-slate-400 transition hover:text-slate-700"
-                      >
-                        Effacer
-                      </button>
-                    </div>
+                <div className="no-scrollbar mt-5 flex items-center gap-2 overflow-x-auto pb-1">
+                  {dedupedRecentSearches.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => {
+                        setQuery(term);
+                        addRecentSearch(term);
+                      }}
+                      className="inline-flex h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50/70 px-3 text-xs font-semibold text-brand-800 transition hover:bg-brand-100 active:scale-[0.98]"
+                    >
+                      <IconClock className="h-3.5 w-3.5 shrink-0" />
+                      <span>{term}</span>
+                    </button>
+                  ))}
+                  {favoritePharmacyIds.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setOnlyFavorites((value) => !value)}
+                      aria-pressed={onlyFavorites}
+                      className={cn(
+                        "inline-flex h-[36px] shrink-0 items-center rounded-full px-3 text-xs font-semibold transition active:scale-[0.98]",
+                        onlyFavorites
+                          ? "bg-brand-700 text-white"
+                          : "border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100",
+                      )}
+                    >
+                      ★ Favoris ({favoritePharmacyIds.length})
+                    </button>
                   ) : null}
-                  <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                    {HEALTH_CHIPS.map((chip) => (
-                      <button
-                        key={chip.label}
-                        type="button"
-                        onClick={() => {
-                          setQuery(chip.search);
-                          addRecentSearch(chip.search);
-                        }}
-                        className="inline-flex h-[38px] shrink-0 items-center rounded-full bg-slate-100 px-3.5 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-[0.98]"
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
+                  {HEALTH_CHIPS.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => {
+                        setQuery(chip.search);
+                        addRecentSearch(chip.search);
+                      }}
+                      className="inline-flex h-[36px] shrink-0 items-center rounded-full bg-slate-100 px-3.5 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-[0.98]"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
                 </div>
               ) : suggestions.length > 0 ? (
                 <div className="mt-5">
@@ -1698,7 +1602,7 @@ export default function Search({
                   onAddMedicines={addMedicinesBatch}
                   onNotify={notify}
                 />
-                {selectedMedicines.length > 0 || trimmedCustomRxNote ? (
+                {selectedMedicines.length > 0 || customRxItems.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {selectedMedicines.map((medicine) => (
                       <button
@@ -1708,6 +1612,17 @@ export default function Search({
                         className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-700 px-3 text-xs font-semibold text-white transition hover:bg-brand-800"
                       >
                         <span>{medicine.name}</span>
+                        <IconClose className="h-3.5 w-3.5" />
+                      </button>
+                    ))}
+                    {customRxItems.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => removeCustomRxItem(item)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-800 transition hover:bg-brand-100"
+                      >
+                        <span>{item}</span>
                         <IconClose className="h-3.5 w-3.5" />
                       </button>
                     ))}
@@ -1722,7 +1637,7 @@ export default function Search({
                       type="button"
                       onClick={() => {
                         setSelectedMedicineIds([]);
-                        setCustomRxNote("");
+                        setCustomRxItems([]);
                       }}
                       className="inline-flex h-9 items-center rounded-full px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
                     >
@@ -1731,57 +1646,53 @@ export default function Search({
                   </div>
                 ) : null}
 
-                <p className="text-xs font-medium text-slate-600">
-                  Touchez les médicaments de votre ordonnance (jusqu&apos;à 8) :
-                </p>
-
-                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                  {listSuggestions.map((medicine) => {
-                    const added = selectedMedicineIds.includes(medicine.id);
-                    return (
-                      <button
-                        key={medicine.id}
-                        type="button"
-                        disabled={added}
-                        onClick={() => {
-                          addMedicineToList(medicine.id);
-                          setListQuery("");
-                        }}
-                        className={cn(
-                          "inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition",
-                          added
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-700 hover:bg-slate-200",
-                        )}
-                      >
-                        {added ? (
-                          <IconCheck className="h-3.5 w-3.5" />
-                        ) : (
-                          <IconPlus className="h-3.5 w-3.5" />
-                        )}
-                        <span>{medicine.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="pt-0.5">
-                  <label
-                    htmlFor="kene-custom-rx-note"
-                    className="block text-xs font-medium text-slate-600"
+                {listQuery.trim() && listSuggestions.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => addCustomRxItem(listQuery)}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-100 active:scale-[0.98]"
                   >
-                    Autre médicament non listé (inclus dans WhatsApp)
-                  </label>
-                  <input
-                    id="kene-custom-rx-note"
-                    type="text"
-                    maxLength={200}
-                    value={customRxNote}
-                    onChange={(event) => setCustomRxNote(event.target.value)}
-                    placeholder="Ex. : Vitamine D3, gouttes nasales..."
-                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none"
-                  />
-                </div>
+                    <span className="truncate">
+                      + Ajouter « {listQuery.trim()} » au message WhatsApp
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-xs font-medium text-slate-600">
+                      Touchez les médicaments de votre ordonnance (jusqu&apos;à 8) :
+                    </p>
+
+                    <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                      {listSuggestions.map((medicine) => {
+                        const added = selectedMedicineIds.includes(medicine.id);
+                        return (
+                          <button
+                            key={medicine.id}
+                            type="button"
+                            disabled={added}
+                            onClick={() => {
+                              addMedicineToList(medicine.id);
+                              setListQuery("");
+                            }}
+                            className={cn(
+                              "inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition",
+                              added
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                            )}
+                          >
+                            {added ? (
+                              <IconCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <IconPlus className="h-3.5 w-3.5" />
+                            )}
+                            <span>{medicine.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </section>
@@ -1807,8 +1718,7 @@ export default function Search({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {(mode === "single" && hasSingleQuery) ||
-                (mode === "list" && selectedMedicineIds.length > 0) ? (
+                {showSortControls ? (
                   <div
                     role="group"
                     aria-label="Trier les pharmacies"
@@ -1840,37 +1750,8 @@ export default function Search({
                     >
                       Moins cher
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setSortBy("freshness")}
-                      aria-pressed={sortBy === "freshness"}
-                      className={cn(
-                        "inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold transition",
-                        sortBy === "freshness"
-                          ? "bg-white text-brand-800 shadow-sm"
-                          : "text-slate-600 hover:text-slate-900",
-                      )}
-                    >
-                      Récent
-                    </button>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => void handleRefresh()}
-                  disabled={refreshing}
-                  aria-label="Actualiser les disponibilités"
-                  title="Actualiser les disponibilités"
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60"
-                >
-                  <IconRotate
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0",
-                      refreshing && "animate-spin",
-                    )}
-                  />
-                  <span>Actualiser</span>
-                </button>
                 {hasActiveFilters ? (
                   <button
                     type="button"
@@ -1880,13 +1761,27 @@ export default function Search({
                     Tout voir
                   </button>
                 ) : null}
-                {display === "map" && canShowMobileMap ? (
+                {canShowMobileMap ? (
                   <button
                     type="button"
-                    onClick={() => setDisplay("list")}
-                    className="inline-flex h-8 items-center rounded-full bg-brand-700 px-3 text-xs font-semibold text-white lg:hidden"
+                    onClick={() =>
+                      setDisplay((prev) => (prev === "map" ? "list" : "map"))
+                    }
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition lg:hidden",
+                      display === "map"
+                        ? "bg-brand-700 text-white hover:bg-brand-800"
+                        : "border border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100",
+                    )}
                   >
-                    ← Liste
+                    {display === "map" ? (
+                      "← Liste"
+                    ) : (
+                      <>
+                        <IconMap className="h-3.5 w-3.5 shrink-0" />
+                        <span>Carte</span>
+                      </>
+                    )}
                   </button>
                 ) : null}
               </div>
@@ -1908,7 +1803,7 @@ export default function Search({
 
             <div className={cn(display === "map" && canShowMobileMap && "hidden lg:block")}>
               {mode === "list" ? (
-                selectedMedicineIds.length === 0 ? (
+                selectedMedicineIds.length === 0 && customRxItems.length === 0 ? (
                   <div className="px-5 py-10 text-center">
                     <IconPill className="mx-auto h-7 w-7 text-slate-400" />
                     <p className="mt-2 text-sm font-bold text-slate-900">
@@ -1919,6 +1814,69 @@ export default function Search({
                       la liste.
                     </p>
                   </div>
+                ) : selectedMedicineIds.length === 0 ? (
+                  nearbyPharmacies.length === 0 ? (
+                    <div className="px-5 py-10 text-center">
+                      <p className="text-sm font-bold text-slate-900">
+                        Aucune pharmacie pour ces filtres
+                      </p>
+                      {hasActiveFilters ? (
+                        <button
+                          type="button"
+                          onClick={resetAllFilters}
+                          className="mt-3 inline-flex h-9 items-center rounded-full bg-slate-100 px-4 text-xs font-semibold text-slate-800 hover:bg-slate-200"
+                        >
+                          Tout voir
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {nearbyPharmacies.map(
+                        ({ pharmacy, open, distanceKm, latestUpdate }) => {
+                          const isFav = favoritePharmacyIds.includes(pharmacy.id);
+                          const isActive = activePharmacyId === pharmacy.id;
+                          return (
+                            <PharmacyRowShell
+                              key={pharmacy.id}
+                              pharmacyId={pharmacy.id}
+                              isActive={isActive}
+                              onHover={setHoveredPharmacyId}
+                              onSelect={setSelectedPharmacyId}
+                            >
+                              <PharmacyRowHeader
+                                pharmacy={pharmacy}
+                                open={open}
+                                distanceKm={distanceKm}
+                                isFav={isFav}
+                                onToggleFavorite={toggleFavoritePharmacy}
+                                rightTop="Hors catalogue"
+                                rightTone="muted"
+                              />
+                              <PharmacyRowActions
+                                pharmacy={pharmacy}
+                                userLocation={userLocation}
+                                primaryDirections={open}
+                                waText={`Bonjour, avez-vous ces médicaments disponibles actuellement (vu sur Kéné) ?\n${listSummaryText}`}
+                                shareDetail={
+                                  sharedRxNames
+                                    ? `Ordonnance (${sharedRxNames})`
+                                    : undefined
+                                }
+                                prescriptionFile={prescriptionPhoto?.file ?? null}
+                                onNotify={notify}
+                                timestampText={
+                                  latestUpdate
+                                    ? `${distanceLabel(distanceKm)} · ${timeAgo(latestUpdate)}`
+                                    : distanceLabel(distanceKm)
+                                }
+                              />
+                            </PharmacyRowShell>
+                          );
+                        },
+                      )}
+                    </div>
+                  )
                 ) : listResults.length === 0 ? (
                   <div className="px-5 py-10 text-center">
                     <p className="text-sm font-bold text-slate-900">

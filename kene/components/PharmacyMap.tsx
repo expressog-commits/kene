@@ -9,8 +9,7 @@ import { ABIDJAN_CENTER, mapsDirectionsLink } from "@/lib/geo";
 import type { Pharmacy, UserLocation } from "@/lib/types";
 import { cn } from "./ui";
 
-type MapStyle = "roadmap" | "hybrid" | "embed";
-type TileMapStyle = "roadmap" | "hybrid";
+type MapStyle = "roadmap" | "hybrid";
 
 export interface PharmacyMapMarker {
   pharmacy: Pharmacy;
@@ -52,7 +51,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function getGoogleTileUrl(style: TileMapStyle): string {
+function getGoogleTileUrl(style: MapStyle): string {
   return style === "hybrid"
     ? "https://mt{s}.google.com/vt/lyrs=y&hl=fr&x={x}&y={y}&z={z}"
     : "https://mt{s}.google.com/vt/lyrs=m&hl=fr&x={x}&y={y}&z={z}";
@@ -196,7 +195,7 @@ function applyMapBounds(map: LType.Map, bounds: LType.LatLngTuple[]) {
 function mountGoogleTileLayer(
   L: typeof LType,
   map: LType.Map,
-  style: TileMapStyle,
+  style: MapStyle,
   tileLayerRef: MutableRefObject<LType.TileLayer | null>,
   mapRef: MutableRefObject<LType.Map | null>,
   isOsmFallbackRef: MutableRefObject<boolean>,
@@ -284,19 +283,6 @@ function GoogleMapsControlBar({
         >
           Satellite
         </button>
-        <button
-          type="button"
-          onClick={() => onChangeStyle("embed")}
-          aria-pressed={mapStyle === "embed"}
-          className={cn(
-            "rounded-lg px-2.5 py-1.5 text-xs font-bold leading-none transition",
-            mapStyle === "embed"
-              ? "bg-brand-700 text-white shadow-sm"
-              : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
-          )}
-        >
-          Google Maps
-        </button>
       </div>
 
       <a
@@ -305,7 +291,7 @@ function GoogleMapsControlBar({
         rel="noreferrer"
         className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-2 text-xs font-bold leading-none text-brand-700 shadow-soft backdrop-blur transition hover:bg-white hover:text-brand-800"
       >
-        Ouvrir ↗
+        Google Maps ↗
       </a>
     </div>
   );
@@ -324,10 +310,9 @@ export default function PharmacyMap({
   const mapRef = useRef<LType.Map | null>(null);
   const tileLayerRef = useRef<LType.TileLayer | null>(null);
   const isOsmFallbackRef = useRef(false);
-  const appliedTileStyleRef = useRef<TileMapStyle | null>(null);
+  const appliedTileStyleRef = useRef<MapStyle | null>(null);
   const layerRef = useRef<LType.LayerGroup | null>(null);
   const leafletRef = useRef<typeof LType | null>(null);
-  const boundsRef = useRef<LType.LatLngTuple[]>([]);
   const markerMapRef = useRef<
     Map<string, { marker: LType.Marker; entry: PharmacyMapMarker }>
   >(new Map());
@@ -338,7 +323,6 @@ export default function PharmacyMap({
   const prevActiveIdRef = useRef<string | null>(activePharmacyId);
   const mapStyleRef = useRef<MapStyle>(mapStyle);
   mapStyleRef.current = mapStyle;
-  const prevMapStyleRef = useRef<MapStyle>(mapStyle);
 
   const activeMarker = useMemo(
     () =>
@@ -347,19 +331,6 @@ export default function PharmacyMap({
         : null,
     [activePharmacyId, markers],
   );
-
-  const embedUrl = useMemo(() => {
-    if (
-      activeMarker &&
-      Number.isFinite(activeMarker.pharmacy.latitude) &&
-      Number.isFinite(activeMarker.pharmacy.longitude) &&
-      (activeMarker.pharmacy.latitude !== 0 || activeMarker.pharmacy.longitude !== 0)
-    ) {
-      const { latitude, longitude, name } = activeMarker.pharmacy;
-      return `https://maps.google.com/maps?q=${latitude},${longitude}+(${encodeURIComponent(name)})&hl=fr&z=16&output=embed`;
-    }
-    return "https://maps.google.com/maps?q=5.3484,-4.0124&hl=fr&z=12&output=embed";
-  }, [activeMarker]);
 
   const externalGoogleMapsUrl = useMemo(() => {
     if (activeMarker) {
@@ -372,9 +343,7 @@ export default function PharmacyMap({
     const node = containerRef.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (mapStyleRef.current !== "embed") {
-        mapRef.current?.invalidateSize({ animate: false });
-      }
+      mapRef.current?.invalidateSize({ animate: false });
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -396,8 +365,7 @@ export default function PharmacyMap({
           scrollWheelZoom: false,
         });
 
-        const initialTileStyle: TileMapStyle =
-          mapStyleRef.current === "hybrid" ? "hybrid" : "roadmap";
+        const initialTileStyle: MapStyle = mapStyleRef.current;
         mountGoogleTileLayer(
           L,
           map,
@@ -412,7 +380,7 @@ export default function PharmacyMap({
         mapRef.current = map;
 
         requestAnimationFrame(() => {
-          if (!cancelled && mapStyleRef.current !== "embed") {
+          if (!cancelled) {
             map.invalidateSize({ animate: false });
           }
         });
@@ -460,10 +428,7 @@ export default function PharmacyMap({
         bounds.push([pharmacy.latitude, pharmacy.longitude]);
       }
 
-      boundsRef.current = bounds;
-      if (mapStyleRef.current !== "embed") {
-        applyMapBounds(map, bounds);
-      }
+      applyMapBounds(map, bounds);
       prevActiveIdRef.current = activeIdRef.current;
     }
 
@@ -475,11 +440,6 @@ export default function PharmacyMap({
   }, [markers, userLocation]);
 
   useEffect(() => {
-    const prevStyle = prevMapStyleRef.current;
-    prevMapStyleRef.current = mapStyle;
-
-    if (mapStyle === "embed") return;
-
     const L = leafletRef.current;
     const map = mapRef.current;
     if (!L || !map) return;
@@ -487,7 +447,6 @@ export default function PharmacyMap({
     if (appliedTileStyleRef.current !== mapStyle) {
       if (!isOsmFallbackRef.current && tileLayerRef.current) {
         tileLayerRef.current.setUrl(getGoogleTileUrl(mapStyle));
-        tileLayerRef.current.redraw();
       } else if (!tileLayerRef.current) {
         mountGoogleTileLayer(
           L,
@@ -500,29 +459,6 @@ export default function PharmacyMap({
       }
       appliedTileStyleRef.current = mapStyle;
     }
-
-    let cancelled = false;
-    if (prevStyle === "embed") {
-      requestAnimationFrame(() => {
-        if (cancelled || mapStyleRef.current === "embed") return;
-        const activeMap = mapRef.current;
-        if (!activeMap) return;
-        const container = activeMap.getContainer();
-        if (!container || !container.isConnected) return;
-        try {
-          activeMap.invalidateSize({ animate: false });
-          if (mapRef.current) {
-            applyMapBounds(mapRef.current, boundsRef.current);
-          }
-        } catch {
-          // Ignore if Leaflet map was torn down before frame ran.
-        }
-      });
-    }
-
-    return () => {
-      cancelled = true;
-    };
   }, [mapStyle]);
 
   useEffect(() => {
@@ -569,29 +505,14 @@ export default function PharmacyMap({
         <div
           ref={containerRef}
           aria-label="Carte des pharmacies à Abidjan"
-          className={cn(
-            "h-full min-h-[420px] w-full overflow-hidden rounded-2xl bg-slate-100",
-            mapStyle === "embed" && "pointer-events-none",
-          )}
+          className="h-full min-h-[420px] w-full overflow-hidden rounded-2xl bg-slate-100"
         />
-        {mapStyle === "embed" ? (
-          <iframe
-            title="Carte Google Maps Abidjan"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            src={embedUrl}
-            className="absolute inset-0 z-[350] h-full w-full rounded-2xl border-0 bg-white"
-            allowFullScreen
-          />
-        ) : null}
         <GoogleMapsControlBar
           mapStyle={mapStyle}
           onChangeStyle={setMapStyle}
           externalGoogleMapsUrl={externalGoogleMapsUrl}
         />
-        {mapStyle !== "embed" ? (
-          <MapLegend floating showUserLocation={Boolean(userLocation)} />
-        ) : null}
+        <MapLegend floating showUserLocation={Boolean(userLocation)} />
       </div>
     );
   }
@@ -607,21 +528,8 @@ export default function PharmacyMap({
         <div
           ref={containerRef}
           aria-label="Carte des pharmacies à Abidjan"
-          className={cn(
-            "h-full w-full",
-            mapStyle === "embed" && "pointer-events-none",
-          )}
+          className="h-full w-full"
         />
-        {mapStyle === "embed" ? (
-          <iframe
-            title="Carte Google Maps Abidjan"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            src={embedUrl}
-            className="absolute inset-0 z-[350] h-full w-full rounded-2xl border-0 bg-white"
-            allowFullScreen
-          />
-        ) : null}
         <GoogleMapsControlBar
           mapStyle={mapStyle}
           onChangeStyle={setMapStyle}

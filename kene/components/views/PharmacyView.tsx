@@ -56,7 +56,6 @@ export default function PharmacyView() {
 
   const [activeTab, setActiveTab] = useState<PharmacyTab>("stock");
   const [stockFilter, setStockFilter] = useState<"tous" | "alerte">("tous");
-  const [categoryFilter, setCategoryFilter] = useState<string>("Toutes");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [dutyNoteInput, setDutyNoteInput] = useState(() => pharmacy?.dutyNote ?? "");
@@ -71,7 +70,6 @@ export default function PharmacyView() {
   const [gpsBusy, setGpsBusy] = useState(false);
   const [manualGpsOpen, setManualGpsOpen] = useState(false);
 
-  const [csvOpen, setCsvOpen] = useState(false);
   const [csvText, setCsvText] = useState("");
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
@@ -117,7 +115,8 @@ export default function PharmacyView() {
       normalizeText(`${m.name} ${m.dci} ${m.form} ${m.category}`).includes(term),
     );
   }, [availableCatalog, catalogQuery]);
-  const effectiveMedicine = filteredCatalog.find((m) => m.id === selectedMedicineId) ?? filteredCatalog[0] ?? null;
+  const visibleCatalog = useMemo(() => filteredCatalog.slice(0, 8), [filteredCatalog]);
+  const effectiveMedicine = visibleCatalog.find((m) => m.id === selectedMedicineId) ?? visibleCatalog[0] ?? null;
 
   useEffect(() => {
     if (addMode === "catalog" && effectiveMedicine) setAddPrice(String(effectiveMedicine.basePrice));
@@ -132,11 +131,10 @@ export default function PharmacyView() {
       .filter((e): e is { item: (typeof state.stock)[number]; medicine: (typeof state.medicines)[number]; level: ReturnType<typeof stockLevel> } => Boolean(e.medicine))
       .filter(({ medicine, level }) => {
         if (stockFilter === "alerte" && level === "available") return false;
-        if (categoryFilter !== "Toutes" && medicine.category !== categoryFilter) return false;
         return !term || normalizeText(`${medicine.name} ${medicine.dci} ${medicine.category}`).includes(term);
       })
       .sort((a, b) => weight[a.level] - weight[b.level] || a.medicine.name.localeCompare(b.medicine.name));
-  }, [state.stock, state.medicines, pharmacyId, query, stockFilter, categoryFilter]);
+  }, [state.stock, state.medicines, pharmacyId, query, stockFilter]);
 
   if (!session || session.type !== "pharmacy" || !pharmacy) return null;
 
@@ -399,18 +397,22 @@ export default function PharmacyView() {
           ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (pharmacy.onDuty) saveDutyNote(false);
-            publishStock(pharmacy.id);
-            notify("Stock publié — vos disponibilités sont actualisées pour les patients.");
-          }}
-          className="btn-primary mt-3 h-12 w-full rounded-xl text-[15px]"
-        >
-          <IconCheck className="h-4 w-4" />
-          Publier mon stock
-        </button>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+          <span className="font-medium text-emerald-700">
+            ✓ Modifications enregistrées automatiquement
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (pharmacy.onDuty) saveDutyNote(false);
+              publishStock(pharmacy.id);
+              notify("Heure de mise à jour actualisée.");
+            }}
+            className="font-semibold text-brand-700 underline-offset-2 transition hover:text-brand-800 hover:underline"
+          >
+            Actualiser l&apos;heure
+          </button>
+        </div>
 
         {alertCount > 0 ? (
           <button
@@ -457,44 +459,23 @@ export default function PharmacyView() {
               <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input aria-label="Rechercher un médicament dans le stock" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un médicament, DCI…" className="input h-12 rounded-2xl border-slate-200 bg-white pl-10 text-[15px] shadow-[0_1px_2px_rgba(15,23,42,0.03)]" />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div role="group" aria-label="Filtrer par état et catégorie du stock" className="flex flex-wrap items-center gap-2">
-                {([
-                  ["tous", "Tous", "bg-slate-900 text-white"],
-                  ["alerte", `À vérifier (${alertCount})`, "bg-amber-600 text-white"],
-                ] as const).map(([key, label, activeCls]) => (
-                  <button key={key} type="button" aria-pressed={stockFilter === key} onClick={() => setStockFilter(key)} className={cn("min-h-[40px] rounded-full px-4 text-sm font-semibold transition", stockFilter === key ? activeCls : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50")}>
-                    {label}
-                  </button>
-                ))}
-                <select
-                  aria-label="Filtrer par catégorie"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="h-10 min-h-[40px] rounded-full border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-100"
-                >
-                  <option value="Toutes">Toutes</option>
-                  {CATEGORIES.map((category) => (
-                    <option key={category} value={category}>{category}</option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={exportCurrentStockCsv}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                <IconDownload className="h-4 w-4 text-brand-700" />
-                Exporter mon stock (.csv)
-              </button>
+            <div role="group" aria-label="Filtrer par état du stock" className="flex flex-wrap items-center gap-2">
+              {([
+                ["tous", "Tous", "bg-slate-900 text-white"],
+                ["alerte", alertCount > 0 ? `Ruptures & faibles (${alertCount})` : "Ruptures & faibles", "bg-amber-600 text-white"],
+              ] as const).map(([key, label, activeCls]) => (
+                <button key={key} type="button" aria-pressed={stockFilter === key} onClick={() => setStockFilter(key)} className={cn("min-h-[40px] rounded-full px-4 text-sm font-semibold transition", stockFilter === key ? activeCls : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50")}>
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
           {stockRows.length === 0 ? (
             <div className={cn(CARD, "px-5 py-10 text-center")}>
               <p className="text-[15px] text-slate-600">{overview.items === 0 ? "Votre stock est vide pour le moment." : "Aucun médicament ne correspond à votre filtre."}</p>
-              {query.trim() || stockFilter !== "tous" || categoryFilter !== "Toutes" ? (
-                <button type="button" onClick={() => { setQuery(""); setStockFilter("tous"); setCategoryFilter("Toutes"); }} className="btn-secondary mt-4 h-11 rounded-xl px-4 text-sm">Afficher tout le stock</button>
+              {query.trim() || stockFilter !== "tous" ? (
+                <button type="button" onClick={() => { setQuery(""); setStockFilter("tous"); }} className="btn-secondary mt-4 h-11 rounded-xl px-4 text-sm">Afficher tout le stock</button>
               ) : (
                 <button type="button" onClick={() => setActiveTab("add")} className="btn-primary mt-4 h-11 rounded-xl px-4 text-sm"><IconPlus className="h-4 w-4" />Ajouter un médicament</button>
               )}
@@ -575,27 +556,33 @@ export default function PharmacyView() {
       ) : activeTab === "add" ? (
         <div role="tabpanel" className="space-y-4">
           <section className={cn(CARD, "p-4 sm:p-5")}>
-            <h2 className="font-display text-lg font-bold text-slate-900">Ajouter au stock</h2>
-            <p className="mt-0.5 text-sm text-slate-600">Choisissez dans le catalogue ou créez une nouvelle fiche.</p>
-
-            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-              {([["catalog", "Catalogue"], ["custom", "Créer un nouveau médicament"]] as const).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={addMode === mode}
-                  onClick={() => { setAddMode(mode); setAddError(null); if (mode === "catalog" && effectiveMedicine) setAddPrice(String(effectiveMedicine.basePrice)); }}
-                  className={cn("min-h-[42px] rounded-lg px-2.5 text-xs font-semibold transition sm:text-sm", addMode === mode ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900")}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900">Ajouter au stock</h2>
+                <p className="mt-0.5 text-sm text-slate-600">
+                  {addMode === "catalog"
+                    ? "Recherchez et cliquez sur un médicament du catalogue."
+                    : "Saisissez un médicament hors liste pour l'ajouter."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = addMode === "catalog" ? "custom" : "catalog";
+                  setAddMode(next);
+                  setAddError(null);
+                  if (next === "catalog" && effectiveMedicine) setAddPrice(String(effectiveMedicine.basePrice));
+                }}
+                className="text-xs font-semibold text-brand-700 underline-offset-2 transition hover:text-brand-800 hover:underline"
+              >
+                {addMode === "catalog" ? "Autre médicament hors liste" : "← Choisir dans le catalogue"}
+              </button>
             </div>
 
             <form onSubmit={handleAddMedicine} className="mt-4 space-y-3.5">
               {addMode === "catalog" ? (
                 availableCatalog.length > 0 ? (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     <Field id="catalog-search" label="Rechercher dans le catalogue">
                       <div className="relative">
                         <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -612,33 +599,66 @@ export default function PharmacyView() {
                         />
                       </div>
                     </Field>
-                    {filteredCatalog.length > 0 ? (
-                      <Field id="catalog-medicine" label={`Médicament (${filteredCatalog.length})`}>
-                        <select
-                          id="catalog-medicine"
-                          className="input h-12 text-[15px]"
-                          value={effectiveMedicine?.id ?? ""}
-                          onChange={(e) => {
-                            setSelectedMedicineId(e.target.value);
-                            setAddError(null);
-                            const chosen = filteredCatalog.find((item) => item.id === e.target.value);
-                            if (chosen) setAddPrice(String(chosen.basePrice));
-                          }}
-                        >
-                          {filteredCatalog.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.form}</option>)}
-                        </select>
-                      </Field>
+                    {visibleCatalog.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs text-slate-500">
+                          <span>Cliquez pour sélectionner</span>
+                          {filteredCatalog.length > visibleCatalog.length ? (
+                            <span>{visibleCatalog.length} sur {filteredCatalog.length} affichés</span>
+                          ) : (
+                            <span>{filteredCatalog.length} disponible{filteredCatalog.length > 1 ? "s" : ""}</span>
+                          )}
+                        </div>
+                        <div role="listbox" aria-label="Médicaments du catalogue" className="grid gap-1.5">
+                          {visibleCatalog.map((m) => {
+                            const selected = effectiveMedicine?.id === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                onClick={() => {
+                                  setSelectedMedicineId(m.id);
+                                  setAddPrice(String(m.basePrice));
+                                  setAddError(null);
+                                }}
+                                className={cn(
+                                  "flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition",
+                                  selected
+                                    ? "border-brand-600 bg-brand-50/80 ring-2 ring-brand-100"
+                                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50",
+                                )}
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-bold text-slate-900">{m.name}</p>
+                                  <p className="truncate text-xs text-slate-500">{m.form} · {m.dci}</p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="text-xs font-semibold tabular-nums text-slate-700">
+                                    {m.basePrice.toLocaleString("fr-FR")} F
+                                  </span>
+                                  {selected ? <IconCheck className="h-4 w-4 text-brand-700" /> : null}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     ) : (
                       <div className="rounded-xl border border-dashed border-slate-200 p-3.5 text-center">
                         <p className="text-sm text-slate-600">Aucune référence ne correspond à « {catalogQuery.trim()} ».</p>
-                        <button type="button" onClick={() => setCatalogQuery("")} className="btn-secondary mt-2.5 h-10 px-3.5 text-xs">Réinitialiser le filtre</button>
+                        <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+                          <button type="button" onClick={() => setCatalogQuery("")} className="btn-secondary h-10 px-3.5 text-xs">Réinitialiser</button>
+                          <button type="button" onClick={() => { setAddMode("custom"); setAddError(null); }} className="btn-secondary h-10 px-3.5 text-xs">Autre médicament hors liste</button>
+                        </div>
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center">
                     <p className="text-sm text-slate-600">Toutes les références du catalogue sont déjà dans votre stock.</p>
-                    <button type="button" onClick={() => { setAddMode("custom"); setAddError(null); }} className="btn-secondary mt-3 h-11 px-4 text-sm">Créer un nouveau médicament</button>
+                    <button type="button" onClick={() => { setAddMode("custom"); setAddError(null); }} className="btn-secondary mt-3 h-11 px-4 text-sm">Autre médicament hors liste</button>
                   </div>
                 )
               ) : (
@@ -678,23 +698,35 @@ export default function PharmacyView() {
             </form>
           </section>
 
-          <section className={cn(CARD, "overflow-hidden")}>
-            <button type="button" aria-expanded={csvOpen} onClick={() => setCsvOpen((prev) => !prev)} className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 sm:px-5">
-              <span className="flex items-center gap-3">
-                <IconUpload className="h-5 w-5 shrink-0 text-brand-700" />
-                <span>
-                  <span className="block text-[15px] font-bold text-slate-900">Importer un fichier CSV</span>
-                  <span className="block text-xs text-slate-500">Mise à jour en masse jusqu&apos;à {MAX_CSV_ROWS} lignes</span>
-                </span>
+          <details className={cn(CARD, "group overflow-hidden")}>
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2.5">
+                <IconUpload className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Import / Export CSV</span>
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-slate-500">
-                {csvPreview?.rows.length ? <Badge tone="green">{csvPreview.rows.length}</Badge> : null}
-                {csvOpen ? <IconMinus className="h-4 w-4" /> : <IconPlus className="h-4 w-4" />}
-              </span>
-            </button>
+              <span className="text-xs font-normal text-slate-500 group-open:hidden">Afficher</span>
+              <span className="hidden text-xs font-normal text-slate-500 group-open:inline">Masquer</span>
+            </summary>
 
-            {csvOpen ? (
-              <div className="space-y-4 border-t border-slate-100 p-4 sm:p-5">
+            <div className="space-y-4 border-t border-slate-100 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <span className="text-xs text-slate-600">Téléchargez votre inventaire actuel au format CSV.</span>
+                <button
+                  type="button"
+                  onClick={exportCurrentStockCsv}
+                  className="btn-secondary h-10 px-3.5 text-xs"
+                >
+                  <IconDownload className="h-4 w-4 text-brand-700" />
+                  Exporter mon stock (.csv)
+                </button>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Importer un fichier CSV</p>
+                  <p className="text-xs text-slate-500">Mise à jour en masse jusqu&apos;à {MAX_CSV_ROWS} lignes</p>
+                </div>
+
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={downloadCsvTemplate} className="btn-secondary h-11 flex-1 px-3.5 text-sm"><IconDownload className="h-4 w-4" />Modèle CSV</button>
                   <label className="btn-secondary h-11 flex-1 cursor-pointer px-3.5 text-sm">
@@ -744,8 +776,8 @@ export default function PharmacyView() {
                   </div>
                 ) : null}
               </div>
-            ) : null}
-          </section>
+            </div>
+          </details>
         </div>
       ) : (
         <div role="tabpanel" className="space-y-4">

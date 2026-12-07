@@ -7,7 +7,6 @@ import {
   IconArrowLeft,
   IconArrowRight,
   IconHospital,
-  IconKey,
   IconLock,
   IconLogo,
   IconLogout,
@@ -72,7 +71,6 @@ export default function ProfessionalAuth({
   const [signupEmail, setSignupEmail] = useState("");
   const [signupCode, setSignupCode] = useState("");
   const [managerName, setManagerName] = useState("");
-  const [role, setRole] = useState("");
   const [name, setName] = useState("");
   const [quartier, setQuartier] = useState("Cocody");
   const [address, setAddress] = useState("");
@@ -207,7 +205,7 @@ export default function ProfessionalAuth({
       email: signupEmail,
       accessCode: signupCode,
       managerName,
-      role,
+      role: "",
       name,
       quartier,
       address,
@@ -291,7 +289,7 @@ export default function ProfessionalAuth({
         <div
           className={cn(
             "w-full",
-            mode === "signup" ? "max-w-[440px]" : "max-w-[360px]",
+            mode === "signup" ? "max-w-[460px]" : "max-w-[360px]",
           )}
         >
           <h1 className="text-center font-display text-[28px] font-bold tracking-tight text-white">
@@ -412,11 +410,11 @@ export default function ProfessionalAuth({
                   disabled={busy}
                   className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-white text-[15px] font-semibold text-black transition hover:bg-neutral-200 disabled:opacity-50"
                 >
-                  {busy ? "Connexion…" : "Continuer par e-mail"}
+                  {busy ? "Connexion…" : "Se connecter"}
                 </button>
               </form>
 
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-4 space-y-2 text-center">
                 <button
                   type="button"
                   onClick={() => {
@@ -424,10 +422,9 @@ export default function ProfessionalAuth({
                     setRecoverEmail(email);
                     setError(null);
                   }}
-                  className="flex h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-white/15 bg-[#0F0F0F] px-4 text-sm font-medium text-white transition hover:bg-white/[0.06]"
+                  className="inline-flex min-h-[36px] items-center justify-center text-sm font-medium text-neutral-400 transition hover:text-white hover:underline"
                 >
-                  <IconKey className="h-4 w-4 text-neutral-400" />
-                  <span>Continuer avec le code de secours</span>
+                  Code oublié ? Utiliser mon code de secours
                 </button>
 
                 {FEATURES.showDemoAccounts && visibleDemoAccounts.length > 0 ? (
@@ -436,11 +433,11 @@ export default function ProfessionalAuth({
                     onClick={() => setShowAccounts((value) => !value)}
                     aria-expanded={showAccounts}
                     aria-controls="demo-accounts"
-                    className="block w-full py-2 text-center text-sm font-medium text-neutral-300 transition hover:text-white"
+                    className="block w-full py-1.5 text-center text-sm font-medium text-neutral-400 transition hover:text-white"
                   >
                     {showAccounts
-                      ? "Masquer les autres options"
-                      : "Afficher d'autres options"}
+                      ? "Masquer les comptes de démo"
+                      : "Afficher les comptes de démo"}
                   </button>
                 ) : null}
               </div>
@@ -498,7 +495,21 @@ export default function ProfessionalAuth({
                 </div>
               ) : null}
 
-              {type !== "admin" ? (
+              {type === "pharmacy" ? (
+                <p className="mt-7 text-center text-sm text-neutral-400">
+                  Pas encore inscrit ?{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("signup");
+                      setError(null);
+                    }}
+                    className="font-semibold text-sky-400 hover:underline"
+                  >
+                    Inscrire ma pharmacie
+                  </button>
+                </p>
+              ) : type === "hospital" ? (
                 <p className="mt-7 text-center text-sm text-neutral-400">
                   Vous n&apos;avez pas de compte ?{" "}
                   <button
@@ -507,7 +518,7 @@ export default function ProfessionalAuth({
                       setMode("signup");
                       setError(null);
                     }}
-                    className="font-medium text-sky-400 hover:underline"
+                    className="font-semibold text-sky-400 hover:underline"
                   >
                     Inscrivez-vous
                   </button>
@@ -535,7 +546,7 @@ export default function ProfessionalAuth({
                   </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-quartier">
-                      Quartier / commune
+                      Commune
                     </label>
                     <select
                       id="signup-quartier"
@@ -555,7 +566,7 @@ export default function ProfessionalAuth({
                   </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-phone">
-                      Téléphone
+                      Téléphone / WhatsApp
                     </label>
                     <input
                       id="signup-phone"
@@ -572,7 +583,7 @@ export default function ProfessionalAuth({
                   </div>
                   <div className="sm:col-span-2">
                     <label className={DARK_LABEL} htmlFor="signup-address">
-                      Adresse
+                      Adresse / repère précis
                     </label>
                     <input
                       id="signup-address"
@@ -585,10 +596,28 @@ export default function ProfessionalAuth({
                       }}
                     />
                   </div>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className={type === "pharmacy" ? undefined : "sm:col-span-2"}>
+                    <label className={DARK_LABEL} htmlFor="signup-manager">
+                      Votre nom
+                    </label>
+                    <input
+                      id="signup-manager"
+                      className={DARK_INPUT}
+                      placeholder="Dr Aya Konan"
+                      value={managerName}
+                      onChange={(event) => {
+                        setManagerName(event.target.value);
+                        setError(null);
+                      }}
+                    />
+                  </div>
                   {type === "pharmacy" ? (
-                    <div className="sm:col-span-2">
+                    <div>
                       <label className={DARK_LABEL} htmlFor="signup-license">
-                        N° d&apos;agrément / licence ONP (optionnel)
+                        N° agrément ONP (optionnel)
                       </label>
                       <input
                         id="signup-license"
@@ -603,42 +632,9 @@ export default function ProfessionalAuth({
                       />
                     </div>
                   ) : null}
-                </div>
-
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <div>
-                    <label className={DARK_LABEL} htmlFor="signup-manager">
-                      Responsable
-                    </label>
-                    <input
-                      id="signup-manager"
-                      className={DARK_INPUT}
-                      placeholder="Dr Aya Konan"
-                      value={managerName}
-                      onChange={(event) => {
-                        setManagerName(event.target.value);
-                        setError(null);
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className={DARK_LABEL} htmlFor="signup-role">
-                      Fonction (optionnel)
-                    </label>
-                    <input
-                      id="signup-role"
-                      className={DARK_INPUT}
-                      placeholder="Pharmacien titulaire"
-                      value={role}
-                      onChange={(event) => {
-                        setRole(event.target.value);
-                        setError(null);
-                      }}
-                    />
-                  </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-email">
-                      Email professionnel
+                      Adresse e-mail
                     </label>
                     <input
                       id="signup-email"
@@ -655,7 +651,7 @@ export default function ProfessionalAuth({
                   </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-code">
-                      Code d&apos;accès (6 à 72 car.)
+                      Code d&apos;accès (6 caractères min.)
                     </label>
                     <div className="relative">
                       <input
