@@ -21,10 +21,12 @@ import {
 export default function SettingsView({
   onBack,
   onOpenAccount,
+  onOpenAdmin,
   onFindNearby,
 }: {
   onBack: () => void;
   onOpenAccount: () => void;
+  onOpenAdmin?: () => void;
   onFindNearby: () => void;
 }) {
   const {
@@ -141,6 +143,27 @@ export default function SettingsView({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {session?.type === "pharmacy" ? (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                      Connecté
+                    </span>
+                  ) : null}
+                  <IconChevronRight className="h-4 w-4 text-slate-400" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenAdmin?.()}
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50"
+              >
+                <span className="flex min-w-0 items-center gap-3.5">
+                  <IconShield className="h-5 w-5 shrink-0 text-slate-900" />
+                  <span className="truncate text-[15px] font-medium text-slate-900">
+                    Administration Kéné
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {session?.type === "admin" ? (
                     <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
                       Connecté
                     </span>

@@ -157,7 +157,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_paracetamol",
     name: "Paracétamol 500 mg",
-    dci: "Paracétamol · Doliprane · Efferalgan",
+    dci: "Paracétamol · Doliprane · Efferalgan · fièvre douleur",
     form: "Boîte de 20 comprimés",
     category: "Douleur & fièvre",
     basePrice: 700,
@@ -165,7 +165,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_amoxicilline",
     name: "Amoxicilline 500 mg",
-    dci: "Amoxicilline · Clamoxyl",
+    dci: "Amoxicilline · Clamoxyl · infection",
     form: "Boîte de 12 gélules",
     category: "Antibiotiques",
     basePrice: 2500,
@@ -173,7 +173,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_act",
     name: "Artéméther-Luméfantrine 20/120",
-    dci: "Artéméther + Luméfantrine · Coartem",
+    dci: "Artéméther + Luméfantrine · Coartem · palu malaria",
     form: "Boîte de 6 comprimés",
     category: "Paludisme",
     basePrice: 3500,
@@ -181,7 +181,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_sro",
     name: "Sérum de réhydratation (SRO)",
-    dci: "Sels de réhydratation orale · Orasel",
+    dci: "Sels de réhydratation orale · Orasel · diarrhée ventre",
     form: "Sachet",
     category: "Digestion",
     basePrice: 500,
@@ -189,7 +189,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_ibuprofene",
     name: "Ibuprofène 400 mg",
-    dci: "Ibuprofène · Advil · Nurofen",
+    dci: "Ibuprofène · Advil · Nurofen · fièvre douleur",
     form: "Boîte de 20 comprimés",
     category: "Douleur & fièvre",
     basePrice: 1000,
@@ -197,7 +197,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_metronidazole",
     name: "Métronidazole 500 mg",
-    dci: "Métronidazole · Flagyl",
+    dci: "Métronidazole · Flagyl · infection diarrhée ventre",
     form: "Boîte de 10 comprimés",
     category: "Antibiotiques",
     basePrice: 1500,
@@ -221,7 +221,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_salbutamol",
     name: "Salbutamol inhalateur",
-    dci: "Salbutamol · Ventoline",
+    dci: "Salbutamol · Ventoline · toux",
     form: "Inhalateur 100 µg",
     category: "Respiratoire",
     basePrice: 6500,
@@ -237,7 +237,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_omeprazole",
     name: "Oméprazole 20 mg",
-    dci: "Oméprazole · Mopral",
+    dci: "Oméprazole · Mopral · estomac ventre",
     form: "Boîte de 14 gélules",
     category: "Digestion",
     basePrice: 3000,
@@ -245,7 +245,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_test_palu",
     name: "Test rapide paludisme",
-    dci: "TDR paludisme · Autotest palu",
+    dci: "TDR paludisme · Autotest palu · malaria fièvre",
     form: "Test unitaire",
     category: "Paludisme",
     basePrice: 2000,
@@ -253,7 +253,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_cipro",
     name: "Ciprofloxacine 500 mg",
-    dci: "Ciprofloxacine · Ciflox",
+    dci: "Ciprofloxacine · Ciflox · infection",
     form: "Boîte de 10 comprimés",
     category: "Antibiotiques",
     basePrice: 2800,
@@ -261,7 +261,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_paracetamol_siro",
     name: "Paracétamol sirop enfant",
-    dci: "Paracétamol · Doliprane pédiatrique · Efferalgan",
+    dci: "Paracétamol · Doliprane pédiatrique · Efferalgan · fièvre douleur",
     form: "Flacon 100 ml",
     category: "Douleur & fièvre",
     basePrice: 1500,
@@ -269,7 +269,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_chlorhexidine",
     name: "Chlorhexidine 0,05 %",
-    dci: "Chlorhexidine · Biseptine · Cytéal",
+    dci: "Chlorhexidine · Biseptine · Cytéal · infection",
     form: "Flacon 500 ml",
     category: "Hygiène",
     basePrice: 1200,
@@ -277,7 +277,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_azithro",
     name: "Azithromycine 500 mg",
-    dci: "Azithromycine · Zithromax",
+    dci: "Azithromycine · Zithromax · infection toux",
     form: "Boîte de 3 comprimés",
     category: "Antibiotiques",
     basePrice: 4500,
@@ -285,7 +285,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_cetirizine",
     name: "Cétirizine 10 mg",
-    dci: "Cétirizine · Zyrtec",
+    dci: "Cétirizine · Zyrtec · allergie rhume",
     form: "Boîte de 10 comprimés",
     category: "Respiratoire",
     basePrice: 1500,
@@ -293,7 +293,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_phloroglucinol",
     name: "Phloroglucinol 80 mg",
-    dci: "Phloroglucinol · Spasfon",
+    dci: "Phloroglucinol · Spasfon · douleur ventre estomac",
     form: "Boîte de 10 comprimés",
     category: "Digestion",
     basePrice: 1800,
@@ -301,7 +301,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_vitc",
     name: "Vitamine C 500 mg",
-    dci: "Acide ascorbique · Laroscorbine",
+    dci: "Acide ascorbique · Laroscorbine · rhume",
     form: "Boîte de 20 comprimés",
     category: "Douleur & fièvre",
     basePrice: 1200,
@@ -309,7 +309,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_asaq",
     name: "Artésunate-Amodiaquine 100/270",
-    dci: "Artésunate + Amodiaquine · Camoquin",
+    dci: "Artésunate + Amodiaquine · Camoquin · palu malaria fièvre",
     form: "Boîte de 6 comprimés",
     category: "Paludisme",
     basePrice: 2500,
@@ -317,7 +317,7 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_serum_phy",
     name: "Sérum physiologique 0,9 %",
-    dci: "Chlorure de sodium · Physiodose",
+    dci: "Chlorure de sodium · Physiodose · rhume",
     form: "Boîte de 20 dosettes",
     category: "Hygiène",
     basePrice: 1600,
@@ -325,10 +325,138 @@ export const MEDICINES: Medicine[] = [
   {
     id: "med_povidone",
     name: "Povidone iodée 10 %",
-    dci: "Povidone iodée · Bétadine",
+    dci: "Povidone iodée · Bétadine · infection",
     form: "Flacon 125 ml",
     category: "Hygiène",
     basePrice: 2200,
+  },
+  {
+    id: "med_augmentin",
+    name: "Amoxicilline-Acide clavulanique 1 g",
+    dci: "Amoxicilline + acide clavulanique · Augmentin · Clamoxyl duo · infection",
+    form: "Boîte de 12 sachets",
+    category: "Antibiotiques",
+    basePrice: 5500,
+  },
+  {
+    id: "med_smecta",
+    name: "Diosmectite 3 g",
+    dci: "Diosmectite · Smecta · diarrhée ventre",
+    form: "Boîte de 18 sachets",
+    category: "Digestion",
+    basePrice: 2600,
+  },
+  {
+    id: "med_maalox",
+    name: "Hydroxyde d'aluminium-magnésium",
+    dci: "Antiacide · Maalox · brûlure estomac ventre",
+    form: "Boîte de 40 comprimés",
+    category: "Digestion",
+    basePrice: 2400,
+  },
+  {
+    id: "med_gaviscon",
+    name: "Alginate de sodium",
+    dci: "Alginate de sodium · Gaviscon · reflux estomac",
+    form: "Boîte de 24 sachets",
+    category: "Digestion",
+    basePrice: 3200,
+  },
+  {
+    id: "med_albendazole",
+    name: "Albendazole 400 mg",
+    dci: "Albendazole · Zentel · vermifuge vers ventre",
+    form: "Boîte de 1 comprimé",
+    category: "Digestion",
+    basePrice: 1400,
+  },
+  {
+    id: "med_mebendazole",
+    name: "Mébendazole 100 mg",
+    dci: "Mébendazole · Vermox · Fluvermal · vermifuge vers",
+    form: "Boîte de 6 comprimés",
+    category: "Digestion",
+    basePrice: 1500,
+  },
+  {
+    id: "med_betamethasone",
+    name: "Bétaméthasone 0,5 mg",
+    dci: "Bétaméthasone · Célestène · corticoïde allergie",
+    form: "Flacon 30 ml",
+    category: "Respiratoire",
+    basePrice: 2800,
+  },
+  {
+    id: "med_maxilase",
+    name: "Alpha-amylase sirop",
+    dci: "Alpha-amylase · Maxilase · mal de gorge toux",
+    form: "Flacon 200 ml",
+    category: "Respiratoire",
+    basePrice: 2900,
+  },
+  {
+    id: "med_exomuc",
+    name: "Acétylcystéine 200 mg",
+    dci: "Acétylcystéine · Exomuc · Fluimucil · toux rhume",
+    form: "Boîte de 18 sachets",
+    category: "Respiratoire",
+    basePrice: 2700,
+  },
+  {
+    id: "med_bactrim",
+    name: "Sulfaméthoxazole-Triméthoprime",
+    dci: "Cotrimoxazole · Bactrim · infection",
+    form: "Boîte de 20 comprimés",
+    category: "Antibiotiques",
+    basePrice: 1300,
+  },
+  {
+    id: "med_paracetamol_1000",
+    name: "Paracétamol 1000 mg",
+    dci: "Paracétamol · Doliprane 1000 · Dafalgan 1000 · fièvre douleur",
+    form: "Boîte de 8 comprimés",
+    category: "Douleur & fièvre",
+    basePrice: 1200,
+  },
+  {
+    id: "med_coartem_forte",
+    name: "Artéméther-Luméfantrine 80/480",
+    dci: "Artéméther + Luméfantrine · Coartem Forte · Artefan · paludisme malaria",
+    form: "Boîte de 6 comprimés",
+    category: "Paludisme",
+    basePrice: 4200,
+  },
+  {
+    id: "med_nifluril",
+    name: "Acide niflumique 250 mg",
+    dci: "Acide niflumique · Nifluril · inflammation douleur",
+    form: "Boîte de 30 gélules",
+    category: "Douleur & fièvre",
+    basePrice: 2500,
+  },
+  {
+    id: "med_collyre",
+    name: "Collyre antiseptique",
+    dci: "Piclooxydine · Biocidan · Désomédine · yeux",
+    form: "Flacon 10 ml",
+    category: "Hygiène",
+    basePrice: 2200,
+  },
+  {
+    id: "med_alcool",
+    name: "Alcool modifié 70°",
+    dci: "Alcool éthylique · Antiseptique plaie",
+    form: "Flacon 250 ml",
+    category: "Hygiène",
+    basePrice: 1000,
+  },
+  {
+    id: "med_compresses",
+    name: "Compresses stériles",
+    dci: "Compresses de gaze · Pansement soin",
+    form: "Boîte de 20 compresses",
+    category: "Hygiène",
+    basePrice: 1100,
   },
 ];
 
@@ -718,6 +846,30 @@ function buildStock(now: number): StockItem[] {
   }
   return stock;
 }
+
+export const FAKE_SEED_PHARMACY_IDS = [
+  ...PHARMACIES.map((p) => p.id),
+  ...PRODUCTION_EXTRA_PHARMACIES.map((p) => p.id),
+];
+
+export const FAKE_SEED_HOSPITAL_IDS = [
+  "hos_cocody",
+  "hos_treichville",
+  "hos_yopougon",
+] as const;
+
+export const FAKE_SEED_ACCOUNT_IDS = DEMO_ACCOUNTS.filter(
+  (a) => a.type !== "admin",
+).map((a) => a.id);
+
+export const FAKE_SEED_ACTIVITY_IDS = [
+  "act_1",
+  "act_2",
+  "act_3",
+  "act_4",
+  "act_5",
+  "act_6",
+] as const;
 
 export function seedState(): AppState {
   const now = Date.now();

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { clientKey, isSameOrigin } from "@/lib/server/http";
+import { rateLimit } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,23 @@ interface GeminiGenerateResponse {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json(
+      { error: "Origine non autorisée." },
+      { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const limit = rateLimit(clientKey(request, "ocr"), 15, 10 * 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Trop de lectures d'ordonnance. Réessayez dans ${limit.retryAfter} secondes.`,
+      },
+      { status: 429, headers: NO_STORE_HEADERS },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

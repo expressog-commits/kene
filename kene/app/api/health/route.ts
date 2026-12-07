@@ -21,7 +21,7 @@ export async function GET() {
     return NextResponse.json(
       {
         ok: true,
-        version: "1.0.0",
+        version: "1.2.0",
         database: "ok",
         dbLatencyMs,
         counts: {

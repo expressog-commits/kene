@@ -7,12 +7,13 @@ import SplashScreen from "./SplashScreen";
 import Search from "./views/Search";
 import Emergency from "./views/Emergency";
 import PharmacyView from "./views/PharmacyView";
+import AdminView from "./views/AdminView";
 import SettingsView from "./views/SettingsView";
 import HospitalView from "./views/HospitalView";
 import ProfessionalAuth from "./views/ProfessionalAuth";
 import { FEATURES } from "@/lib/features";
 
-type SpaceKey = "home" | "settings" | "account" | "emergency" | "hospital";
+type SpaceKey = "home" | "settings" | "account" | "admin" | "emergency" | "hospital";
 
 interface ParsedRoute {
   space: SpaceKey;
@@ -28,6 +29,8 @@ function parseRoute(raw: string | null): ParsedRoute {
     case "pharmacy":
     case "account":
       return { space: "account", onlyDutyFromUrl: false };
+    case "admin":
+      return { space: "admin", onlyDutyFromUrl: false };
     case "emergency":
       return FEATURES.hospitals
         ? { space: "emergency", onlyDutyFromUrl: false }
@@ -40,6 +43,50 @@ function parseRoute(raw: string | null): ParsedRoute {
     default:
       return { space: "home", onlyDutyFromUrl: false };
   }
+}
+
+function AdminShell({
+  onBack,
+  onOpenSettings,
+}: {
+  onBack: () => void;
+  onOpenSettings: () => void;
+}) {
+  return (
+    <div className="min-h-screen bg-[#F4F5F7]">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-100"
+          >
+            <IconArrowLeft className="h-4 w-4" />
+            <span>Pharmacies</span>
+          </button>
+
+          <div className="flex min-w-0 items-center gap-2">
+            <IconLogo className="h-6 w-6 shrink-0 text-brand-700" />
+            <span className="truncate font-display text-sm font-bold text-slate-900">
+              Administration Kéné
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Paramètres"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100"
+          >
+            <IconSettings className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+        <AdminView />
+      </main>
+    </div>
+  );
 }
 
 export default function Workspace() {
@@ -149,7 +196,11 @@ export default function Workspace() {
             onOpenSettings={() => selectSpace("settings")}
             onOpenAccount={() => selectSpace("account")}
             accountLabel={
-              session?.type === "pharmacy" ? session.establishmentName : null
+              session?.type === "admin"
+                ? "Admin"
+                : session?.type === "pharmacy"
+                  ? session.establishmentName
+                  : null
             }
             isOffline={isOffline}
             saving={saving}
@@ -164,6 +215,7 @@ export default function Workspace() {
           <SettingsView
             onBack={() => selectSpace("home")}
             onOpenAccount={() => selectSpace("account")}
+            onOpenAdmin={() => selectSpace("admin")}
             onFindNearby={() => {
               setInitialTriggerGps(true);
               selectSpace("home");
@@ -206,13 +258,45 @@ export default function Workspace() {
                 <PharmacyView />
               </main>
             </div>
+          ) : session?.type === "admin" ? (
+            <AdminShell
+              onBack={() => selectSpace("home")}
+              onOpenSettings={() => selectSpace("settings")}
+            />
           ) : (
             <ProfessionalAuth
               defaultType="pharmacy"
               onBack={() => selectSpace("home")}
               onOpenOther={(type) => {
-                if (type === "hospital" && FEATURES.hospitals) {
+                if (type === "admin") {
+                  selectSpace("admin");
+                } else if (type === "hospital" && FEATURES.hospitals) {
                   selectSpace("hospital");
+                } else {
+                  selectSpace("account");
+                }
+              }}
+            />
+          )
+        ) : null}
+
+        {activeSpace === "admin" ? (
+          session?.type === "admin" ? (
+            <AdminShell
+              onBack={() => selectSpace("home")}
+              onOpenSettings={() => selectSpace("settings")}
+            />
+          ) : (
+            <ProfessionalAuth
+              defaultType="admin"
+              onBack={() => selectSpace("home")}
+              onOpenOther={(type) => {
+                if (type === "admin") {
+                  selectSpace("admin");
+                } else if (type === "hospital" && FEATURES.hospitals) {
+                  selectSpace("hospital");
+                } else {
+                  selectSpace("account");
                 }
               }}
             />
@@ -236,7 +320,11 @@ export default function Workspace() {
               onBack={() => selectSpace("home")}
               onOpenOther={(type) =>
                 selectSpace(
-                  type === "hospital" && FEATURES.hospitals ? "hospital" : "account",
+                  type === "admin"
+                    ? "admin"
+                    : type === "hospital" && FEATURES.hospitals
+                      ? "hospital"
+                      : "account",
                 )
               }
             />
@@ -289,7 +377,9 @@ export default function Workspace() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-[70] w-[calc(100%-2.5rem)] max-w-sm -translate-x-1/2 animate-fade-up rounded-2xl bg-slate-900/95 px-4 py-3 text-center text-sm font-medium text-white shadow-float backdrop-blur"
+          className={`fixed left-1/2 z-[70] w-[calc(100%-2.5rem)] max-w-sm -translate-x-1/2 animate-fade-up rounded-2xl bg-slate-900/95 px-4 py-3 text-center text-sm font-medium text-white shadow-float backdrop-blur ${
+            recoveryCode ? "top-6" : "bottom-6"
+          }`}
         >
           {toast}
         </div>

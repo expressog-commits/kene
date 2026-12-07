@@ -1,9 +1,11 @@
 import { FEATURES } from "@/lib/features";
 import {
-  buildProductionExtraStock,
   DEMO_ACCOUNTS,
+  FAKE_SEED_ACCOUNT_IDS,
+  FAKE_SEED_ACTIVITY_IDS,
+  FAKE_SEED_HOSPITAL_IDS,
+  FAKE_SEED_PHARMACY_IDS,
   MEDICINES,
-  PRODUCTION_EXTRA_PHARMACIES,
   seedState,
 } from "@/lib/seed";
 import type {
@@ -17,7 +19,7 @@ import type {
   ProfessionalType,
   VerificationStatus,
 } from "@/lib/types";
-import { createSalt, hashAccessCode } from "./crypto";
+import { createRecoveryCode, createSalt, hashAccessCode } from "./crypto";
 import { prisma } from "./prisma";
 
 export interface AccountRecord extends ProfessionalAccount {
@@ -188,6 +190,42 @@ export async function resetDatabase(): Promise<void> {
   shared.__keneCatalogSynced = false;
 }
 
+async function ensureAdminAccount(): Promise<void> {
+  const existingAdmin = await prisma.account.findFirst({
+    where: { type: "admin" },
+    select: { id: true },
+  });
+  if (existingAdmin) {
+    return;
+  }
+
+  const email = (process.env.KENE_ADMIN_EMAIL || "admin@kene.ci")
+    .trim()
+    .toLowerCase();
+  const code = process.env.KENE_ADMIN_CODE?.trim() || "KENE-ADMIN-2026";
+  const recoveryCode =
+    process.env.KENE_ADMIN_RECOVERY_CODE?.trim() || createRecoveryCode();
+  const codeSalt = createSalt();
+  const recoverySalt = createSalt();
+
+  await prisma.account.create({
+    data: {
+      id: "acc_admin_kene",
+      type: "admin",
+      establishmentId: "",
+      email,
+      managerName: "Administration Kéné",
+      role: "Administrateur",
+      createdAt: new Date(),
+      lastLoginAt: null,
+      codeSalt,
+      codeHash: hashAccessCode(code, codeSalt),
+      recoverySalt,
+      recoveryHash: hashAccessCode(recoveryCode, recoverySalt),
+    },
+  });
+}
+
 export async function ensureProductionCatalog(): Promise<void> {
   if (shared.__keneCatalogSynced) {
     return;
@@ -197,13 +235,42 @@ export async function ensureProductionCatalog(): Promise<void> {
   }
 
   const run = (async () => {
-    const isPostgres = (process.env.DATABASE_URL ?? "").startsWith("postgres");
-    const now = Date.now();
+    const fakeAccountIds = [...FAKE_SEED_ACCOUNT_IDS];
+    const fakePharmacyIds = [...FAKE_SEED_PHARMACY_IDS];
+    const fakeHospitalIds = [...FAKE_SEED_HOSPITAL_IDS];
+    const fakeActivityIds = [...FAKE_SEED_ACTIVITY_IDS];
+
+    await prisma.$transaction([
+      prisma.session.deleteMany({
+        where: { accountId: { in: fakeAccountIds } },
+      }),
+      prisma.account.deleteMany({
+        where: { id: { in: fakeAccountIds } },
+      }),
+      prisma.stockItem.deleteMany({
+        where: { pharmacyId: { in: fakePharmacyIds } },
+      }),
+      prisma.pharmacy.deleteMany({
+        where: { id: { in: fakePharmacyIds } },
+      }),
+      prisma.hospital.deleteMany({
+        where: { id: { in: fakeHospitalIds } },
+      }),
+      prisma.activityLog.deleteMany({
+        where: { id: { in: fakeActivityIds } },
+      }),
+    ]);
 
     for (const medicine of MEDICINES) {
       await prisma.medicine.upsert({
         where: { id: medicine.id },
-        update: { dci: medicine.dci },
+        update: {
+          name: medicine.name,
+          dci: medicine.dci,
+          form: medicine.form,
+          category: medicine.category,
+          basePrice: medicine.basePrice,
+        },
         create: {
           id: medicine.id,
           name: medicine.name,
@@ -215,74 +282,18 @@ export async function ensureProductionCatalog(): Promise<void> {
       });
     }
 
-    const extraIds = PRODUCTION_EXTRA_PHARMACIES.map((pharmacy) => pharmacy.id);
-    const existingPharmacies = await prisma.pharmacy.findMany({
-      where: { id: { in: extraIds } },
-      select: { id: true },
+    await prisma.appSetting.upsert({
+      where: { id: "default" },
+      update: {},
+      create: {
+        id: "default",
+        activePharmacyId: "",
+        activeHospitalId: "",
+        plan: "Standard",
+      },
     });
-    const existingPharmacySet = new Set(existingPharmacies.map((row) => row.id));
 
-    const missingPharmacies = PRODUCTION_EXTRA_PHARMACIES.filter(
-      (pharmacy) => !existingPharmacySet.has(pharmacy.id),
-    ).map((pharmacy, index) => ({
-      id: pharmacy.id,
-      name: pharmacy.name,
-      quartier: pharmacy.quartier,
-      address: pharmacy.address,
-      phone: pharmacy.phone,
-      whatsapp: pharmacy.whatsapp,
-      distanceKm: pharmacy.distanceKm,
-      latitude: pharmacy.latitude,
-      longitude: pharmacy.longitude,
-      openFrom: pharmacy.openFrom,
-      openTo: pharmacy.openTo,
-      onDuty: pharmacy.onDuty,
-      dutyNote: pharmacy.dutyNote,
-      verificationStatus: pharmacy.verificationStatus,
-      licenseNumber: pharmacy.licenseNumber,
-      verifiedAt: pharmacy.verifiedAt ? new Date(pharmacy.verifiedAt) : null,
-      updatedAt: pharmacy.updatedAt
-        ? new Date(pharmacy.updatedAt)
-        : new Date(now - (index + 1) * 30 * 60_000),
-    }));
-
-    if (missingPharmacies.length > 0) {
-      const pharmacyCreateArgs = (
-        isPostgres
-          ? { data: missingPharmacies, skipDuplicates: true }
-          : { data: missingPharmacies }
-      ) as Parameters<typeof prisma.pharmacy.createMany>[0];
-      await prisma.pharmacy.createMany(pharmacyCreateArgs);
-    }
-
-    const extraStock = buildProductionExtraStock(now);
-    const existingStock = await prisma.stockItem.findMany({
-      where: { pharmacyId: { in: extraIds } },
-      select: { pharmacyId: true, medicineId: true },
-    });
-    const existingStockKeys = new Set(
-      existingStock.map((item) => `${item.pharmacyId}:${item.medicineId}`),
-    );
-    const missingStock = extraStock
-      .filter(
-        (item) => !existingStockKeys.has(`${item.pharmacyId}:${item.medicineId}`),
-      )
-      .map((item) => ({
-        pharmacyId: item.pharmacyId,
-        medicineId: item.medicineId,
-        price: item.price,
-        quantity: item.quantity,
-        updatedAt: new Date(item.updatedAt),
-      }));
-
-    if (missingStock.length > 0) {
-      const stockCreateArgs = (
-        isPostgres
-          ? { data: missingStock, skipDuplicates: true }
-          : { data: missingStock }
-      ) as Parameters<typeof prisma.stockItem.createMany>[0];
-      await prisma.stockItem.createMany(stockCreateArgs);
-    }
+    await ensureAdminAccount();
 
     shared.__keneCatalogSynced = true;
   })();
@@ -301,13 +312,6 @@ export async function ensureSeeded(): Promise<void> {
   }
 
   const run = (async () => {
-    const [setting, pharmacyCount] = await Promise.all([
-      prisma.appSetting.findUnique({ where: { id: "default" } }),
-      prisma.pharmacy.count(),
-    ]);
-    if (!setting || pharmacyCount === 0) {
-      await resetDatabase();
-    }
     await ensureProductionCatalog();
   })();
 
@@ -463,9 +467,9 @@ export async function loadPublicState(
           plan: settingsRow.plan,
         }
       : {
-          activePharmacyId: "ph_rondpoint",
-          activeHospitalId: "hos_cocody",
-          plan: "Pharmacie Pro",
+          activePharmacyId: "",
+          activeHospitalId: "",
+          plan: "Standard",
         },
     activity: activityRaw.map((entry) => ({
       id: entry.id,

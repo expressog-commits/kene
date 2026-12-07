@@ -13,11 +13,16 @@ import {
   IconPhone,
   IconSearch,
   IconShield,
+  IconTrash,
   IconUserCheck,
 } from "../icons";
 import { FEATURES } from "@/lib/features";
 import { timeAgo } from "@/lib/format";
+import { COMMUNE_COORDS } from "@/lib/geo";
 import type { ActivityItem, VerificationStatus } from "@/lib/types";
+
+const ABIDJAN_COMMUNES = Object.keys(COMMUNE_COORDS);
+const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
 
 function normalizeText(value: string): string {
   return value
@@ -51,6 +56,8 @@ export default function AdminView() {
     state,
     session,
     setPharmacyVerification,
+    adminCreatePharmacy,
+    adminDeletePharmacy,
     signOut,
     changeAccessCode,
     notify,
@@ -67,7 +74,26 @@ export default function AdminView() {
   );
   const [query, setQuery] = useState("");
   const [busyPharmacyId, setBusyPharmacyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createQuartier, setCreateQuartier] = useState(
+    ABIDJAN_COMMUNES[0] ?? "Cocody",
+  );
+  const [createAddress, setCreateAddress] = useState("");
+  const [createPhone, setCreatePhone] = useState("");
+  const [createWhatsapp, setCreateWhatsapp] = useState("");
+  const [createLicense, setCreateLicense] = useState("");
+  const [createOpenFrom, setCreateOpenFrom] = useState(8);
+  const [createOpenTo, setCreateOpenTo] = useState(20);
+  const [createOnDuty, setCreateOnDuty] = useState(false);
+  const [createDutyNote, setCreateDutyNote] = useState("");
+  const [createStatus, setCreateStatus] =
+    useState<VerificationStatus>("verified");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createBusy, setCreateBusy] = useState(false);
 
   const [currentCode, setCurrentCode] = useState("");
   const [nextCode, setNextCode] = useState("");
@@ -141,6 +167,7 @@ export default function AdminView() {
     nextStatus: VerificationStatus,
   ) => {
     if (busyPharmacyId) return;
+    setConfirmDeleteId(null);
     setActionError(null);
     setBusyPharmacyId(pharmacyId);
     const result = await setPharmacyVerification(pharmacyId, nextStatus);
@@ -159,6 +186,97 @@ export default function AdminView() {
           ? "remise en attente de validation"
           : "suspendue";
     notify(`${pharmacyName} ${label}.`);
+  };
+
+  const handleDelete = async (pharmacyId: string, pharmacyName: string) => {
+    if (busyPharmacyId) return;
+    if (confirmDeleteId !== pharmacyId) {
+      setConfirmDeleteId(pharmacyId);
+      return;
+    }
+    setActionError(null);
+    setBusyPharmacyId(pharmacyId);
+    const result = await adminDeletePharmacy(pharmacyId);
+    setBusyPharmacyId(null);
+    setConfirmDeleteId(null);
+    if (!result.ok) {
+      const message =
+        result.error ?? "Impossible de supprimer cette officine.";
+      setActionError(message);
+      notify(message);
+      return;
+    }
+    notify(`${pharmacyName} supprimée.`);
+  };
+
+  const resetCreateForm = () => {
+    setCreateName("");
+    setCreateQuartier(ABIDJAN_COMMUNES[0] ?? "Cocody");
+    setCreateAddress("");
+    setCreatePhone("");
+    setCreateWhatsapp("");
+    setCreateLicense("");
+    setCreateOpenFrom(8);
+    setCreateOpenTo(20);
+    setCreateOnDuty(false);
+    setCreateDutyNote("");
+    setCreateStatus("verified");
+    setCreateError(null);
+  };
+
+  const handleCreatePharmacy = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    if (createBusy) return;
+
+    const name = createName.trim();
+    const address = createAddress.trim();
+    const phone = createPhone.trim();
+    const whatsapp = createWhatsapp.trim();
+    const licenseNumber = createLicense.trim();
+    const dutyNote = createDutyNote.trim();
+
+    if (!name || !address || !phone) {
+      setCreateError(
+        "Renseignez le nom, l'adresse et le numéro de téléphone de la pharmacie.",
+      );
+      return;
+    }
+    if (createOpenTo <= createOpenFrom) {
+      setCreateError(
+        "L'heure de fermeture doit être postérieure à l'heure d'ouverture.",
+      );
+      return;
+    }
+
+    setCreateBusy(true);
+    setCreateError(null);
+    const result = await adminCreatePharmacy({
+      name,
+      quartier: createQuartier,
+      address,
+      phone,
+      whatsapp: whatsapp || undefined,
+      licenseNumber: licenseNumber || undefined,
+      openFrom: createOpenFrom,
+      openTo: createOpenTo,
+      onDuty: createOnDuty,
+      dutyNote: createOnDuty && dutyNote ? dutyNote : undefined,
+      verificationStatus: createStatus,
+    });
+    setCreateBusy(false);
+
+    if (!result.ok) {
+      setCreateError(
+        result.error ?? "Impossible d'ajouter cette pharmacie.",
+      );
+      return;
+    }
+
+    resetCreateForm();
+    setShowCreateForm(false);
+    notify(`${name} ajoutée.`);
   };
 
   return (
@@ -267,7 +385,7 @@ export default function AdminView() {
       ) : null}
 
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-ink-900">
               Officines inscrites
@@ -276,11 +394,265 @@ export default function AdminView() {
               Contrôlez le statut de chaque pharmacie sur la plateforme.
             </p>
           </div>
-          <span className="text-[11px] text-slate-500">
-            {filteredPharmacies.length} affichée
-            {filteredPharmacies.length > 1 ? "s" : ""} sur {counts.total}
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] text-slate-500">
+              {filteredPharmacies.length} affichée
+              {filteredPharmacies.length > 1 ? "s" : ""} sur {counts.total}
+            </span>
+            <button
+              type="button"
+              aria-expanded={showCreateForm}
+              onClick={() => {
+                setShowCreateForm((prev) => !prev);
+                setCreateError(null);
+              }}
+              className="btn-primary px-3 py-2 text-xs"
+            >
+              {showCreateForm
+                ? "Fermer le formulaire"
+                : "+ Ajouter une pharmacie réelle"}
+            </button>
+          </div>
         </div>
+
+        {showCreateForm ? (
+          <form
+            onSubmit={handleCreatePharmacy}
+            className="mt-4 space-y-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                Nouvelle pharmacie réelle
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                Les champs marqués * sont obligatoires
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="admin-create-name">
+                  Nom de la pharmacie *
+                </label>
+                <input
+                  id="admin-create-name"
+                  className="input"
+                  placeholder="Pharmacie Sainte-Marie"
+                  value={createName}
+                  onChange={(event) => {
+                    setCreateName(event.target.value);
+                    setCreateError(null);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-quartier">
+                  Commune *
+                </label>
+                <select
+                  id="admin-create-quartier"
+                  className="input"
+                  value={createQuartier}
+                  onChange={(event) => {
+                    setCreateQuartier(event.target.value);
+                    setCreateError(null);
+                  }}
+                >
+                  {ABIDJAN_COMMUNES.map((commune) => (
+                    <option key={commune} value={commune}>
+                      {commune}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="label" htmlFor="admin-create-address">
+                  Adresse et repères *
+                </label>
+                <input
+                  id="admin-create-address"
+                  className="input"
+                  placeholder="Boulevard Latrille, face à la station"
+                  value={createAddress}
+                  onChange={(event) => {
+                    setCreateAddress(event.target.value);
+                    setCreateError(null);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-phone">
+                  Téléphone *
+                </label>
+                <input
+                  id="admin-create-phone"
+                  type="tel"
+                  className="input"
+                  placeholder="+225 07 00 00 00 00"
+                  value={createPhone}
+                  onChange={(event) => {
+                    setCreatePhone(event.target.value);
+                    setCreateError(null);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-whatsapp">
+                  WhatsApp (optionnel)
+                </label>
+                <input
+                  id="admin-create-whatsapp"
+                  type="tel"
+                  className="input"
+                  placeholder="+225 07 00 00 00 00"
+                  value={createWhatsapp}
+                  onChange={(event) => {
+                    setCreateWhatsapp(event.target.value);
+                    setCreateError(null);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-license">
+                  N° d&apos;agrément ONP (optionnel)
+                </label>
+                <input
+                  id="admin-create-license"
+                  className="input font-mono"
+                  placeholder="CI-ONP-2026-0842"
+                  maxLength={60}
+                  value={createLicense}
+                  onChange={(event) => {
+                    setCreateLicense(event.target.value);
+                    setCreateError(null);
+                  }}
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-status">
+                  Statut initial
+                </label>
+                <select
+                  id="admin-create-status"
+                  className="input"
+                  value={createStatus}
+                  onChange={(event) => {
+                    setCreateStatus(event.target.value as VerificationStatus);
+                    setCreateError(null);
+                  }}
+                >
+                  <option value="verified">Validée (visible patients)</option>
+                  <option value="pending">En attente de validation</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-open-from">
+                  Heure d&apos;ouverture
+                </label>
+                <select
+                  id="admin-create-open-from"
+                  className="input"
+                  value={createOpenFrom}
+                  onChange={(event) => {
+                    setCreateOpenFrom(Number(event.target.value));
+                    setCreateError(null);
+                  }}
+                >
+                  {HOURS.slice(0, 24).map((hour) => (
+                    <option key={hour} value={hour}>
+                      {String(hour).padStart(2, "0")} h 00
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="label" htmlFor="admin-create-open-to">
+                  Heure de fermeture
+                </label>
+                <select
+                  id="admin-create-open-to"
+                  className="input"
+                  value={createOpenTo}
+                  onChange={(event) => {
+                    setCreateOpenTo(Number(event.target.value));
+                    setCreateError(null);
+                  }}
+                >
+                  {HOURS.slice(1).map((hour) => (
+                    <option key={hour} value={hour}>
+                      {String(hour).padStart(2, "0")} h 00
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-900">
+                  <input
+                    type="checkbox"
+                    checked={createOnDuty}
+                    onChange={(event) => {
+                      setCreateOnDuty(event.target.checked);
+                      setCreateError(null);
+                    }}
+                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  <span>De garde 24 h/24</span>
+                </label>
+                {createOnDuty ? (
+                  <input
+                    aria-label="Précision de garde (optionnel)"
+                    className="input py-1.5 text-xs sm:flex-1"
+                    placeholder="Précision de garde (optionnel, ex. Garde semaine)"
+                    value={createDutyNote}
+                    onChange={(event) => {
+                      setCreateDutyNote(event.target.value);
+                      setCreateError(null);
+                    }}
+                  />
+                ) : null}
+              </div>
+            </div>
+
+            {createError ? (
+              <p
+                role="alert"
+                className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+              >
+                {createError}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  resetCreateForm();
+                  setShowCreateForm(false);
+                }}
+                className="btn-secondary px-3 py-2 text-xs"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={createBusy}
+                className="btn-primary px-4 py-2 text-xs"
+              >
+                <IconCheck className="h-3.5 w-3.5" />
+                {createBusy ? "Enregistrement…" : "Ajouter la pharmacie"}
+              </button>
+            </div>
+          </form>
+        ) : null}
 
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <div
@@ -338,7 +710,29 @@ export default function AdminView() {
           </p>
         ) : null}
 
-        {filteredPharmacies.length === 0 ? (
+        {state.pharmacies.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-ink-900">
+              Aucune pharmacie enregistrée pour le moment
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
+              Ajoutez directement une pharmacie réelle vérifiée ou attendez que
+              les officines s&apos;inscrivent depuis l&apos;espace professionnel.
+            </p>
+            {!showCreateForm ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm(true);
+                  setCreateError(null);
+                }}
+                className="btn-primary mt-4 px-4 py-2 text-xs"
+              >
+                + Ajouter une pharmacie réelle
+              </button>
+            ) : null}
+          </div>
+        ) : filteredPharmacies.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center">
             <p className="text-xs text-slate-500">
               Aucune officine ne correspond à ce filtre.
@@ -467,6 +861,34 @@ export default function AdminView() {
                     >
                       Suspendre
                     </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleDelete(pharmacy.id, pharmacy.name)
+                      }
+                      className={cn(
+                        "btn px-3 py-2 text-[11px]",
+                        confirmDeleteId === pharmacy.id
+                          ? "bg-red-600 text-white hover:bg-red-700"
+                          : "border border-slate-200 bg-white text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700",
+                      )}
+                    >
+                      <IconTrash className="h-3.5 w-3.5" />
+                      {confirmDeleteId === pharmacy.id
+                        ? "Confirmer ?"
+                        : "Supprimer"}
+                    </button>
+                    {confirmDeleteId === pharmacy.id ? (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="btn-secondary px-2.5 py-2 text-[11px]"
+                      >
+                        Annuler
+                      </button>
+                    ) : null}
                   </div>
                 </li>
               );

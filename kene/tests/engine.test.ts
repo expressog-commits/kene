@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   dutyPharmacies,
+  findAlternativeMedicines,
   matchMedicinesFromText,
   popularMedicines,
   priceRange,
@@ -180,4 +181,92 @@ test("matchMedicinesFromText tolère les fautes OCR et ignore un texte hors-suje
     "Cabinet Médical Cocody - Dr Kouassi - Repos 3 jours",
   );
   assert.deepEqual(unrelated, []);
+});
+
+test("searchMedicine tolère les fautes de frappe courantes", () => {
+  const state = seedState();
+  const paracetamolRows = searchMedicine(state, "paracetamole", {
+    ...DEFAULT_FILTERS,
+    onlyInStock: true,
+  });
+  assert.ok(paracetamolRows.length > 0);
+  assert.ok(
+    paracetamolRows.some((row) => row.medicine.id === "med_paracetamol"),
+  );
+
+  const amoxRows = searchMedicine(state, "amoxiciline", {
+    ...DEFAULT_FILTERS,
+    onlyInStock: true,
+  });
+  assert.ok(amoxRows.length > 0);
+  assert.ok(amoxRows.some((row) => row.medicine.id === "med_amoxicilline"));
+
+  const ventolinRows = searchMedicine(state, "ventolin", {
+    ...DEFAULT_FILTERS,
+    onlyInStock: true,
+  });
+  assert.ok(ventolinRows.length > 0);
+  assert.ok(ventolinRows.some((row) => row.medicine.id === "med_salbutamol"));
+});
+
+test("findAlternativeMedicines retourne les alternatives en stock dans la même officine triées par DCI puis prix", () => {
+  const state = seedState();
+  const pharmacyId = "ph_rondpoint";
+  state.stock = state.stock.filter((item) => item.pharmacyId !== pharmacyId);
+  state.stock.push(
+    {
+      pharmacyId,
+      medicineId: "med_paracetamol",
+      price: 700,
+      quantity: 0,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      pharmacyId,
+      medicineId: "med_ibuprofene",
+      price: 900,
+      quantity: 10,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      pharmacyId,
+      medicineId: "med_paracetamol_1000",
+      price: 1200,
+      quantity: 8,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      pharmacyId,
+      medicineId: "med_paracetamol_siro",
+      price: 1500,
+      quantity: 4,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      pharmacyId,
+      medicineId: "med_nifluril",
+      price: 2500,
+      quantity: 0,
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      pharmacyId,
+      medicineId: "med_smecta",
+      price: 500,
+      quantity: 20,
+      updatedAt: new Date().toISOString(),
+    },
+  );
+
+  const alternatives = findAlternativeMedicines(
+    state,
+    "med_paracetamol",
+    pharmacyId,
+    3,
+  );
+  assert.deepEqual(
+    alternatives.map((entry) => entry.medicine.id),
+    ["med_paracetamol_1000", "med_paracetamol_siro", "med_ibuprofene"],
+  );
+  assert.ok(alternatives.every((entry) => entry.stock.quantity > 0));
 });

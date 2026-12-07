@@ -17,13 +17,15 @@ import {
   IconTrash,
   IconUpload,
 } from "../icons";
-import { parseStockCsv, STOCK_CSV_TEMPLATE } from "@/lib/csv";
+import { exportStockToCsv, MAX_CSV_ROWS, parseStockCsv, STOCK_CSV_TEMPLATE } from "@/lib/csv";
 import { CATEGORIES, LEVEL_META, openingLabel, pharmacyOverview, stockLevel } from "@/lib/engine";
 import { timeAgo } from "@/lib/format";
-import { mapsDirectionsLink } from "@/lib/geo";
+import { COMMUNE_COORDS, mapsDirectionsLink } from "@/lib/geo";
 import type { BulkImportSummary } from "@/lib/types";
 
 type PharmacyTab = "stock" | "add" | "profile";
+
+const COMMUNES = Object.keys(COMMUNE_COORDS);
 
 const OPEN_FROM_HOURS = Array.from({ length: 24 }, (_, i) => i);
 const OPEN_TO_HOURS = Array.from({ length: 24 }, (_, i) => i + 1);
@@ -54,6 +56,8 @@ export default function PharmacyView() {
 
   const [activeTab, setActiveTab] = useState<PharmacyTab>("stock");
   const [stockFilter, setStockFilter] = useState<"tous" | "alerte">("tous");
+  const [categoryFilter, setCategoryFilter] = useState<string>("Toutes");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [dutyNoteInput, setDutyNoteInput] = useState(() => pharmacy?.dutyNote ?? "");
   const [nameInput, setNameInput] = useState(() => pharmacy?.name ?? "");
@@ -74,6 +78,7 @@ export default function PharmacyView() {
   const [importSummary, setImportSummary] = useState<BulkImportSummary | null>(null);
 
   const [addMode, setAddMode] = useState<"catalog" | "custom">("catalog");
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [selectedMedicineId, setSelectedMedicineId] = useState("");
   const [customMed, setCustomMed] = useState({ name: "", dci: "", form: "", category: String(CATEGORIES[0]) });
   const [addPrice, setAddPrice] = useState("1500");
@@ -89,6 +94,11 @@ export default function PharmacyView() {
   useEffect(() => {
     if (pharmacy) { setLatInput(String(pharmacy.latitude)); setLngInput(String(pharmacy.longitude)); setCoordsError(null); }
   }, [pharmacy?.id, pharmacy?.latitude, pharmacy?.longitude]);
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = setTimeout(() => setConfirmDeleteId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   const csvPreview = useMemo(() => (csvText.trim() ? parseStockCsv(csvText) : null), [csvText]);
   const overview = useMemo(() => pharmacyOverview(state, pharmacyId), [state, pharmacyId]);
@@ -100,7 +110,14 @@ export default function PharmacyView() {
     () => state.medicines.filter((m) => !pharmacyStockIds.has(m.id)).sort((a, b) => a.name.localeCompare(b.name)),
     [state.medicines, pharmacyStockIds],
   );
-  const effectiveMedicine = availableCatalog.find((m) => m.id === selectedMedicineId) ?? availableCatalog[0] ?? null;
+  const filteredCatalog = useMemo(() => {
+    const term = normalizeText(catalogQuery.trim());
+    if (!term) return availableCatalog;
+    return availableCatalog.filter((m) =>
+      normalizeText(`${m.name} ${m.dci} ${m.form} ${m.category}`).includes(term),
+    );
+  }, [availableCatalog, catalogQuery]);
+  const effectiveMedicine = filteredCatalog.find((m) => m.id === selectedMedicineId) ?? filteredCatalog[0] ?? null;
 
   useEffect(() => {
     if (addMode === "catalog" && effectiveMedicine) setAddPrice(String(effectiveMedicine.basePrice));
@@ -115,10 +132,11 @@ export default function PharmacyView() {
       .filter((e): e is { item: (typeof state.stock)[number]; medicine: (typeof state.medicines)[number]; level: ReturnType<typeof stockLevel> } => Boolean(e.medicine))
       .filter(({ medicine, level }) => {
         if (stockFilter === "alerte" && level === "available") return false;
+        if (categoryFilter !== "Toutes" && medicine.category !== categoryFilter) return false;
         return !term || normalizeText(`${medicine.name} ${medicine.dci} ${medicine.category}`).includes(term);
       })
       .sort((a, b) => weight[a.level] - weight[b.level] || a.medicine.name.localeCompare(b.medicine.name));
-  }, [state.stock, state.medicines, pharmacyId, query, stockFilter]);
+  }, [state.stock, state.medicines, pharmacyId, query, stockFilter, categoryFilter]);
 
   if (!session || session.type !== "pharmacy" || !pharmacy) return null;
 
@@ -192,6 +210,47 @@ export default function PharmacyView() {
     URL.revokeObjectURL(url);
   };
 
+  const exportCurrentStockCsv = () => {
+    const medicineById = new Map(state.medicines.map((m) => [m.id, m]));
+    const rows = state.stock
+      .filter((item) => item.pharmacyId === pharmacy.id)
+      .map((item) => {
+        const med = medicineById.get(item.medicineId);
+        if (!med) return null;
+        return {
+          name: med.name,
+          dci: med.dci,
+          form: med.form,
+          category: med.category,
+          price: item.price,
+          quantity: item.quantity,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    if (rows.length === 0) {
+      notify("Votre stock est vide : rien à exporter.");
+      return;
+    }
+
+    const csvContent = exportStockToCsv(rows);
+    const url = URL.createObjectURL(new Blob([csvContent], { type: "text/csv;charset=utf-8;" }));
+    const slug =
+      normalizeText(pharmacy.name)
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "officine";
+    const a = Object.assign(document.createElement("a"), {
+      href: url,
+      download: `stock-${slug}.csv`,
+    });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    notify(`${rows.length} référence${rows.length > 1 ? "s" : ""} exportée${rows.length > 1 ? "s" : ""} en CSV.`);
+  };
+
   const handleBulkImport = async () => {
     if (importBusy || !csvPreview || csvPreview.rows.length === 0) return;
     setImportError(null);
@@ -224,12 +283,19 @@ export default function PharmacyView() {
     const quantity = Math.round(parsedQuantity);
 
     if (addMode === "catalog") {
-      if (!effectiveMedicine) return setAddError("Toutes les références du catalogue sont déjà dans votre stock.");
+      if (!effectiveMedicine) {
+        return setAddError(
+          availableCatalog.length === 0
+            ? "Toutes les références du catalogue sont déjà dans votre stock."
+            : "Aucun médicament ne correspond au filtre saisi.",
+        );
+      }
       setAddBusy(true);
       const res = await addStockMedicine(pharmacy.id, { medicineId: effectiveMedicine.id, price, quantity });
       setAddBusy(false);
       if (!res.ok) return setAddError(res.error ?? "Impossible d'ajouter ce médicament.");
       notify(`${effectiveMedicine.name} ajouté à votre stock.`);
+      setCatalogQuery("");
       setSelectedMedicineId("");
       setAddPrice("1500");
       return setAddQuantity("10");
@@ -251,6 +317,28 @@ export default function PharmacyView() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-8">
+      {pharmacy.verificationStatus === "pending" ? (
+        <div role="status" className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-950">
+          <IconAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+          <div>
+            <p className="font-bold">Officine en attente de validation</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+              Vous pouvez déjà compléter votre fiche et votre stock en attendant la validation par l&apos;administration Kéné.
+            </p>
+          </div>
+        </div>
+      ) : pharmacy.verificationStatus === "suspended" ? (
+        <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-950">
+          <IconAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
+          <div>
+            <p className="font-bold">Officine suspendue</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-rose-900">
+              Votre officine n&apos;est plus visible par les patients. Contactez l&apos;administration Kéné pour plus d&apos;informations.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       <section className={cn(CARD, "p-4 sm:p-5")}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -369,23 +457,44 @@ export default function PharmacyView() {
               <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input aria-label="Rechercher un médicament dans le stock" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un médicament, DCI…" className="input h-12 rounded-2xl border-slate-200 bg-white pl-10 text-[15px] shadow-[0_1px_2px_rgba(15,23,42,0.03)]" />
             </div>
-            <div role="group" aria-label="Filtrer par état du stock" className="flex items-center gap-2">
-              {([
-                ["tous", "Tous", "bg-slate-900 text-white"],
-                ["alerte", `À vérifier (${alertCount})`, "bg-amber-600 text-white"],
-              ] as const).map(([key, label, activeCls]) => (
-                <button key={key} type="button" aria-pressed={stockFilter === key} onClick={() => setStockFilter(key)} className={cn("min-h-[40px] rounded-full px-4 text-sm font-semibold transition", stockFilter === key ? activeCls : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50")}>
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div role="group" aria-label="Filtrer par état et catégorie du stock" className="flex flex-wrap items-center gap-2">
+                {([
+                  ["tous", "Tous", "bg-slate-900 text-white"],
+                  ["alerte", `À vérifier (${alertCount})`, "bg-amber-600 text-white"],
+                ] as const).map(([key, label, activeCls]) => (
+                  <button key={key} type="button" aria-pressed={stockFilter === key} onClick={() => setStockFilter(key)} className={cn("min-h-[40px] rounded-full px-4 text-sm font-semibold transition", stockFilter === key ? activeCls : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50")}>
+                    {label}
+                  </button>
+                ))}
+                <select
+                  aria-label="Filtrer par catégorie"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="h-10 min-h-[40px] rounded-full border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                >
+                  <option value="Toutes">Toutes</option>
+                  {CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={exportCurrentStockCsv}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                <IconDownload className="h-4 w-4 text-brand-700" />
+                Exporter mon stock (.csv)
+              </button>
             </div>
           </div>
 
           {stockRows.length === 0 ? (
             <div className={cn(CARD, "px-5 py-10 text-center")}>
               <p className="text-[15px] text-slate-600">{overview.items === 0 ? "Votre stock est vide pour le moment." : "Aucun médicament ne correspond à votre filtre."}</p>
-              {query.trim() || stockFilter !== "tous" ? (
-                <button type="button" onClick={() => { setQuery(""); setStockFilter("tous"); }} className="btn-secondary mt-4 h-11 rounded-xl px-4 text-sm">Afficher tout le stock</button>
+              {query.trim() || stockFilter !== "tous" || categoryFilter !== "Toutes" ? (
+                <button type="button" onClick={() => { setQuery(""); setStockFilter("tous"); setCategoryFilter("Toutes"); }} className="btn-secondary mt-4 h-11 rounded-xl px-4 text-sm">Afficher tout le stock</button>
               ) : (
                 <button type="button" onClick={() => setActiveTab("add")} className="btn-primary mt-4 h-11 rounded-xl px-4 text-sm"><IconPlus className="h-4 w-4" />Ajouter un médicament</button>
               )}
@@ -423,9 +532,39 @@ export default function PharmacyView() {
                       >
                         {isOut ? "Remettre en stock" : "Mettre en rupture"}
                       </button>
-                      <button type="button" aria-label={`Retirer ${medicine.name}`} onClick={() => { removeStockItem(pharmacy.id, item.medicineId); notify(`${medicine.name} retiré de votre stock.`); }} className="inline-flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">
-                        <IconTrash className="h-4 w-4" />
-                      </button>
+                      {confirmDeleteId === item.medicineId ? (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              removeStockItem(pharmacy.id, item.medicineId);
+                              setConfirmDeleteId(null);
+                              notify(`${medicine.name} retiré de votre stock.`);
+                            }}
+                            className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-600 bg-rose-600 px-3 text-xs font-bold text-white transition hover:bg-rose-700"
+                          >
+                            <IconTrash className="h-3.5 w-3.5" />
+                            Confirmer ?
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Supprimer ${medicine.name}`}
+                          onClick={() => setConfirmDeleteId(item.medicineId)}
+                          className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                        >
+                          <IconTrash className="h-4 w-4" />
+                          <span>Supprimer</span>
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
@@ -456,21 +595,46 @@ export default function PharmacyView() {
             <form onSubmit={handleAddMedicine} className="mt-4 space-y-3.5">
               {addMode === "catalog" ? (
                 availableCatalog.length > 0 ? (
-                  <Field id="catalog-medicine" label="Médicament">
-                    <select
-                      id="catalog-medicine"
-                      className="input h-12 text-[15px]"
-                      value={effectiveMedicine?.id ?? ""}
-                      onChange={(e) => {
-                        setSelectedMedicineId(e.target.value);
-                        setAddError(null);
-                        const chosen = availableCatalog.find((item) => item.id === e.target.value);
-                        if (chosen) setAddPrice(String(chosen.basePrice));
-                      }}
-                    >
-                      {availableCatalog.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.form}</option>)}
-                    </select>
-                  </Field>
+                  <div className="space-y-3">
+                    <Field id="catalog-search" label="Rechercher dans le catalogue">
+                      <div className="relative">
+                        <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input
+                          id="catalog-search"
+                          type="search"
+                          value={catalogQuery}
+                          onChange={(e) => {
+                            setCatalogQuery(e.target.value);
+                            setAddError(null);
+                          }}
+                          placeholder="Nom, DCI, symptôme ou catégorie…"
+                          className="input h-11 pl-10 text-[15px]"
+                        />
+                      </div>
+                    </Field>
+                    {filteredCatalog.length > 0 ? (
+                      <Field id="catalog-medicine" label={`Médicament (${filteredCatalog.length})`}>
+                        <select
+                          id="catalog-medicine"
+                          className="input h-12 text-[15px]"
+                          value={effectiveMedicine?.id ?? ""}
+                          onChange={(e) => {
+                            setSelectedMedicineId(e.target.value);
+                            setAddError(null);
+                            const chosen = filteredCatalog.find((item) => item.id === e.target.value);
+                            if (chosen) setAddPrice(String(chosen.basePrice));
+                          }}
+                        >
+                          {filteredCatalog.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.form}</option>)}
+                        </select>
+                      </Field>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-slate-200 p-3.5 text-center">
+                        <p className="text-sm text-slate-600">Aucune référence ne correspond à « {catalogQuery.trim()} ».</p>
+                        <button type="button" onClick={() => setCatalogQuery("")} className="btn-secondary mt-2.5 h-10 px-3.5 text-xs">Réinitialiser le filtre</button>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center">
                     <p className="text-sm text-slate-600">Toutes les références du catalogue sont déjà dans votre stock.</p>
@@ -519,8 +683,8 @@ export default function PharmacyView() {
               <span className="flex items-center gap-3">
                 <IconUpload className="h-5 w-5 shrink-0 text-brand-700" />
                 <span>
-                  <span className="block text-[15px] font-bold text-slate-900">Importer un fichier Excel / CSV</span>
-                  <span className="block text-xs text-slate-500">Mise à jour en masse jusqu&apos;à 200 lignes</span>
+                  <span className="block text-[15px] font-bold text-slate-900">Importer un fichier CSV</span>
+                  <span className="block text-xs text-slate-500">Mise à jour en masse jusqu&apos;à {MAX_CSV_ROWS} lignes</span>
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-2 text-slate-500">
@@ -603,17 +767,40 @@ export default function PharmacyView() {
                 />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                {([
-                  ["pharmacy-phone", "Téléphone", "phone"],
-                  ["pharmacy-whatsapp", "WhatsApp", "whatsapp"],
-                  ["pharmacy-quartier", "Quartier / commune", "quartier"],
-                  ["pharmacy-address", "Adresse", "address"],
-                ] as const).map(([id, label, key]) => (
-                  <Field key={key} id={id} label={label}>
-                    <input id={id} className="input h-12 text-[15px]" value={pharmacy[key]} onChange={(e) => updatePharmacy(pharmacy.id, { [key]: e.target.value })} />
-                  </Field>
-                ))}
+                <Field id="pharmacy-phone" label="Téléphone">
+                  <input id="pharmacy-phone" className="input h-12 text-[15px]" value={pharmacy.phone} onChange={(e) => updatePharmacy(pharmacy.id, { phone: e.target.value })} />
+                </Field>
+                <Field id="pharmacy-whatsapp" label="WhatsApp">
+                  <input id="pharmacy-whatsapp" className="input h-12 text-[15px]" value={pharmacy.whatsapp} onChange={(e) => updatePharmacy(pharmacy.id, { whatsapp: e.target.value })} />
+                </Field>
+                <Field id="pharmacy-quartier" label="Commune / quartier">
+                  <select
+                    id="pharmacy-quartier"
+                    className="input h-12 py-2.5 text-[15px] leading-snug"
+                    value={pharmacy.quartier}
+                    onChange={(e) => updatePharmacy(pharmacy.id, { quartier: e.target.value })}
+                  >
+                    {pharmacy.quartier && !COMMUNES.includes(pharmacy.quartier) ? (
+                      <option value={pharmacy.quartier}>{pharmacy.quartier}</option>
+                    ) : null}
+                    {COMMUNES.map((commune) => (
+                      <option key={commune} value={commune}>{commune}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field id="pharmacy-address" label="Adresse">
+                  <input id="pharmacy-address" className="input h-12 text-[15px]" value={pharmacy.address} onChange={(e) => updatePharmacy(pharmacy.id, { address: e.target.value })} />
+                </Field>
               </div>
+              <Field id="pharmacy-license" label="Numéro d'agrément ONP">
+                <input
+                  id="pharmacy-license"
+                  className="input h-12 text-[15px]"
+                  placeholder="Ex. CI-ONP-1234"
+                  value={pharmacy.licenseNumber ?? ""}
+                  onChange={(e) => updatePharmacy(pharmacy.id, { licenseNumber: e.target.value })}
+                />
+              </Field>
             </div>
 
             <div className="space-y-3.5 p-4 sm:p-5">

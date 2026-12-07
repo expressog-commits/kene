@@ -25,6 +25,7 @@ import {
   IconPhone,
   IconPill,
   IconPlus,
+  IconRotate,
   IconSearch,
   IconSettings,
   IconShare,
@@ -34,6 +35,7 @@ import {
 } from "../icons";
 import {
   LEVEL_META,
+  findAlternativeMedicines,
   isOpen,
   openingLabel,
   popularMedicines,
@@ -90,6 +92,8 @@ interface WindowWithSpeech extends Window {
 }
 
 const MAX_LIST_ITEMS = 8;
+const RX_IDS_STORAGE_KEY = "kene_rx_ids_v1";
+const RX_NOTE_STORAGE_KEY = "kene_rx_note_v1";
 
 const HEALTH_CHIPS: Array<{ label: string; search: string }> = [
   { label: "Paludisme", search: "Paludisme" },
@@ -240,6 +244,12 @@ function PharmacyRowHeader({
           <span aria-hidden="true">·</span>
           <span>{humanOpeningStatus(pharmacy)}</span>
         </div>
+
+        {pharmacy.address?.trim() ? (
+          <p className="mt-1 line-clamp-1 truncate text-xs text-slate-600">
+            {pharmacy.address.trim()}
+          </p>
+        ) : null}
       </div>
 
       <div className="shrink-0 text-right">
@@ -367,7 +377,7 @@ function PharmacyRowActions({
             ? `Joindre l'ordonnance pour ${pharmacy.name}`
             : `Partager ${pharmacy.name}`
         }
-        className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] sm:h-11 sm:min-h-[44px] sm:bg-white sm:text-[13px]"
+        className="inline-flex h-11 min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] sm:bg-white sm:text-[13px]"
       >
         <IconShare className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
         {prescriptionFile ? "Joindre ordonnance" : "Partager"}
@@ -420,6 +430,8 @@ export default function Search({
     addRecentSearch,
     clearRecentSearches,
     preferredQuartier,
+    cachedAt,
+    refresh,
     notify,
   } = useStore();
 
@@ -434,6 +446,9 @@ export default function Search({
   const [query, setQuery] = useState("");
   const [listQuery, setListQuery] = useState("");
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
+  const [customRxNote, setCustomRxNote] = useState("");
+  const [rxHydrated, setRxHydrated] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [prescriptionPhoto, setPrescriptionPhoto] =
     useState<PrescriptionPhotoData | null>(null);
   const [cameraTrigger, setCameraTrigger] = useState(0);
@@ -453,6 +468,64 @@ export default function Search({
   useEffect(() => {
     selectedMedicineIdsRef.current = selectedMedicineIds;
   }, [selectedMedicineIds]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const rawIds = window.sessionStorage.getItem(RX_IDS_STORAGE_KEY);
+      if (rawIds) {
+        const parsed = JSON.parse(rawIds);
+        if (Array.isArray(parsed)) {
+          const validIds = parsed
+            .filter(
+              (id): id is string => typeof id === "string" && id.trim().length > 0,
+            )
+            .slice(0, MAX_LIST_ITEMS);
+          if (validIds.length > 0) {
+            selectedMedicineIdsRef.current = validIds;
+            setSelectedMedicineIds(validIds);
+          }
+        }
+      }
+      const rawNote = window.sessionStorage.getItem(RX_NOTE_STORAGE_KEY);
+      if (typeof rawNote === "string" && rawNote.length > 0) {
+        setCustomRxNote(rawNote);
+      }
+    } catch {
+      // Ignore sessionStorage read errors
+    } finally {
+      setRxHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!rxHydrated || typeof window === "undefined") return;
+    try {
+      if (selectedMedicineIds.length > 0) {
+        window.sessionStorage.setItem(
+          RX_IDS_STORAGE_KEY,
+          JSON.stringify(selectedMedicineIds),
+        );
+      } else {
+        window.sessionStorage.removeItem(RX_IDS_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage write errors
+    }
+  }, [rxHydrated, selectedMedicineIds]);
+
+  useEffect(() => {
+    if (!rxHydrated || typeof window === "undefined") return;
+    try {
+      if (customRxNote) {
+        window.sessionStorage.setItem(RX_NOTE_STORAGE_KEY, customRxNote);
+      } else {
+        window.sessionStorage.removeItem(RX_NOTE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage write errors
+    }
+  }, [rxHydrated, customRxNote]);
 
   useEffect(() => {
     return () => {
@@ -572,7 +645,9 @@ export default function Search({
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyDuty, setOnlyDuty] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [sortBy, setSortBy] = useState<"distance" | "price">("distance");
+  const [sortBy, setSortBy] = useState<"distance" | "price" | "freshness">(
+    "distance",
+  );
 
   useEffect(() => {
     if (!initialOnlyDuty) return;
@@ -796,10 +871,29 @@ export default function Search({
     return Array.from(seen.values()).map((entry) => entry.marker);
   }, [rows]);
 
+  const trimmedCustomRxNote = customRxNote.trim();
+
+  const sharedRxNames = useMemo(
+    () =>
+      [
+        ...selectedMedicines.map((medicine) => medicine.name),
+        ...(trimmedCustomRxNote ? [trimmedCustomRxNote] : []),
+      ].join(", "),
+    [selectedMedicines, trimmedCustomRxNote],
+  );
+
+  const listSummaryText = useMemo(
+    () =>
+      [
+        ...selectedMedicines.map((medicine) => `• ${medicine.name}`),
+        ...(trimmedCustomRxNote
+          ? [`• ${trimmedCustomRxNote} (hors catalogue)`]
+          : []),
+      ].join("\n"),
+    [selectedMedicines, trimmedCustomRxNote],
+  );
+
   const listMapMarkers = useMemo<PharmacyMapMarker[]>(() => {
-    const listSummary = selectedMedicines
-      .map((medicine) => `• ${medicine.name}`)
-      .join("\n");
     return listResults.map((result) => ({
       pharmacy: result.pharmacy,
       distanceKm: result.distanceKm,
@@ -814,9 +908,9 @@ export default function Search({
       priceLabel:
         result.availableCount > 0 ? fcfa(result.estimatedTotal) : undefined,
       subtitle: openingLabel(result.pharmacy),
-      waText: `Bonjour, avez-vous ces médicaments disponibles actuellement (vu sur Kéné) ?\n${listSummary}`,
+      waText: `Bonjour, avez-vous ces médicaments disponibles actuellement (vu sur Kéné) ?\n${listSummaryText}`,
     }));
-  }, [listResults, selectedMedicines]);
+  }, [listResults, listSummaryText]);
 
   const activeMarkers = useMemo<PharmacyMapMarker[]>(() => {
     if (mode === "single") {
@@ -933,14 +1027,31 @@ export default function Search({
   };
 
   const copySelectedList = () => {
-    if (selectedMedicines.length === 0) return;
-    const textList = selectedMedicines
-      .map((medicine, idx) => `${idx + 1}. ${medicine.name} — ${medicine.form}`)
-      .join("\n");
+    if (selectedMedicines.length === 0 && !trimmedCustomRxNote) return;
+    const lines = [
+      ...selectedMedicines.map(
+        (medicine, idx) => `${idx + 1}. ${medicine.name} — ${medicine.form}`,
+      ),
+      ...(trimmedCustomRxNote
+        ? [
+            `${selectedMedicines.length + 1}. ${trimmedCustomRxNote} (hors catalogue)`,
+          ]
+        : []),
+    ];
     void navigator.clipboard
-      ?.writeText(`Ordonnance Kéné :\n${textList}`)
+      ?.writeText(`Ordonnance Kéné :\n${lines.join("\n")}`)
       .then(() => notify("Ordonnance copiée dans le presse-papier."))
       .catch(() => notify("Copie impossible sur ce navigateur."));
+  };
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const uniqueRowPharmacies = useMemo(
@@ -999,7 +1110,7 @@ export default function Search({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7]">
+    <div className="min-h-screen overflow-x-clip bg-[#F4F5F7]">
       <div className="mx-auto max-w-7xl lg:grid lg:grid-cols-[460px_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-6 lg:py-6 xl:grid-cols-[500px_minmax(0,1fr)]">
         <div
           ref={resultsColumnRef}
@@ -1507,7 +1618,35 @@ export default function Search({
             {/* Single-row horizontal everyday health chips or prescription selection */}
             {mode === "single" ? (
               !hasSingleQuery ? (
-                <div className="mt-5">
+                <div className="mt-5 space-y-2">
+                  {recentSearches.length > 0 ? (
+                    <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-500">
+                        <IconClock className="h-3.5 w-3.5" />
+                        Récents :
+                      </span>
+                      {recentSearches.map((term) => (
+                        <button
+                          key={term}
+                          type="button"
+                          onClick={() => {
+                            setQuery(term);
+                            addRecentSearch(term);
+                          }}
+                          className="inline-flex h-[34px] shrink-0 items-center rounded-full border border-brand-200 bg-brand-50/70 px-3 text-xs font-semibold text-brand-800 transition hover:bg-brand-100 active:scale-[0.98]"
+                        >
+                          {term}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={clearRecentSearches}
+                        className="inline-flex h-[34px] shrink-0 items-center px-2 text-xs font-medium text-slate-400 transition hover:text-slate-700"
+                      >
+                        Effacer
+                      </button>
+                    </div>
+                  ) : null}
                   <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
                     {HEALTH_CHIPS.map((chip) => (
                       <button
@@ -1522,15 +1661,6 @@ export default function Search({
                         {chip.label}
                       </button>
                     ))}
-                    {recentSearches.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={clearRecentSearches}
-                        className="inline-flex h-[38px] shrink-0 items-center px-2.5 text-xs font-medium text-slate-400 hover:text-slate-700"
-                      >
-                        Effacer hist.
-                      </button>
-                    ) : null}
                   </div>
                 </div>
               ) : suggestions.length > 0 ? (
@@ -1568,7 +1698,7 @@ export default function Search({
                   onAddMedicines={addMedicinesBatch}
                   onNotify={notify}
                 />
-                {selectedMedicines.length > 0 ? (
+                {selectedMedicines.length > 0 || trimmedCustomRxNote ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {selectedMedicines.map((medicine) => (
                       <button
@@ -1590,7 +1720,10 @@ export default function Search({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedMedicineIds([])}
+                      onClick={() => {
+                        setSelectedMedicineIds([]);
+                        setCustomRxNote("");
+                      }}
                       className="inline-flex h-9 items-center rounded-full px-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
                     >
                       Vider
@@ -1631,6 +1764,24 @@ export default function Search({
                     );
                   })}
                 </div>
+
+                <div className="pt-0.5">
+                  <label
+                    htmlFor="kene-custom-rx-note"
+                    className="block text-xs font-medium text-slate-600"
+                  >
+                    Autre médicament non listé (inclus dans WhatsApp)
+                  </label>
+                  <input
+                    id="kene-custom-rx-note"
+                    type="text"
+                    maxLength={200}
+                    value={customRxNote}
+                    onChange={(event) => setCustomRxNote(event.target.value)}
+                    placeholder="Ex. : Vitamine D3, gouttes nasales..."
+                    className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
             )}
           </section>
@@ -1646,6 +1797,11 @@ export default function Search({
                 {onlyDuty ? (
                   <p className="mt-0.5 text-xs font-medium text-brand-700">
                     Permanence 24 h/24 · Appelez avant de vous déplacer la nuit.
+                  </p>
+                ) : null}
+                {isOffline && cachedAt ? (
+                  <p className="mt-0.5 text-[11px] font-medium text-amber-700">
+                    Cache hors-ligne · mis à jour {timeAgo(cachedAt)}
                   </p>
                 ) : null}
               </div>
@@ -1684,8 +1840,37 @@ export default function Search({
                     >
                       Moins cher
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setSortBy("freshness")}
+                      aria-pressed={sortBy === "freshness"}
+                      className={cn(
+                        "inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold transition",
+                        sortBy === "freshness"
+                          ? "bg-white text-brand-800 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900",
+                      )}
+                    >
+                      Récent
+                    </button>
                   </div>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  disabled={refreshing}
+                  aria-label="Actualiser les disponibilités"
+                  title="Actualiser les disponibilités"
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60"
+                >
+                  <IconRotate
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      refreshing && "animate-spin",
+                    )}
+                  />
+                  <span>Actualiser</span>
+                </button>
                 {hasActiveFilters ? (
                   <button
                     type="button"
@@ -1762,9 +1947,6 @@ export default function Search({
                       } = result;
                       const isFav = favoritePharmacyIds.includes(pharmacy.id);
                       const isActive = activePharmacyId === pharmacy.id;
-                      const listSummary = selectedMedicines
-                        .map((medicine) => `• ${medicine.name}`)
-                        .join("\n");
 
                       return (
                         <PharmacyRowShell
@@ -1819,11 +2001,13 @@ export default function Search({
                             pharmacy={pharmacy}
                             userLocation={userLocation}
                             primaryDirections={availableCount > 0}
-                            waText={`Bonjour, avez-vous ces médicaments disponibles actuellement (vu sur Kéné) ?\n${listSummary}`}
+                            waText={`Bonjour, avez-vous ces médicaments disponibles actuellement (vu sur Kéné) ?\n${listSummaryText}`}
                             shareDetail={
                               availableCount > 0
-                                ? `Ordonnance ${availableCount}/${totalRequested} dispo (${fcfa(result.estimatedTotal)})`
-                                : undefined
+                                ? `Ordonnance (${sharedRxNames}) : ${availableCount}/${totalRequested} dispo (${fcfa(result.estimatedTotal)})`
+                                : sharedRxNames
+                                  ? `Ordonnance (${sharedRxNames})`
+                                  : undefined
                             }
                             prescriptionFile={prescriptionPhoto?.file ?? null}
                             onNotify={notify}
@@ -1866,6 +2050,15 @@ export default function Search({
                           : level === "low"
                             ? `Plus que ${stock.quantity}`
                             : "Rupture";
+                      const alternatives =
+                        level === "out"
+                          ? findAlternativeMedicines(
+                              state,
+                              medicine.id,
+                              pharmacy.id,
+                              2,
+                            )
+                          : [];
                       return (
                         <PharmacyRowShell
                           key={`${pharmacy.id}-${medicine.id}`}
@@ -1899,6 +2092,35 @@ export default function Search({
                             </span>
                           </p>
 
+                          {alternatives.length > 0 ? (
+                            <div
+                              onClick={(event) => event.stopPropagation()}
+                              className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-2 text-xs text-emerald-950"
+                            >
+                              <span className="font-semibold text-emerald-900">
+                                Disponible dans cette pharmacie :
+                              </span>
+                              {alternatives.map((alt) => (
+                                <button
+                                  key={alt.medicine.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setQuery(alt.medicine.name);
+                                    addRecentSearch(alt.medicine.name);
+                                  }}
+                                  className="inline-flex min-h-[32px] max-w-full items-center gap-1 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-brand-800 transition hover:bg-emerald-100/70 active:scale-[0.98]"
+                                >
+                                  <span className="truncate">
+                                    {alt.medicine.name}
+                                  </span>
+                                  <span className="shrink-0 tabular-nums text-emerald-700">
+                                    · {fcfa(alt.stock.price)}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+
                           {pharmacy.onDuty && pharmacy.dutyNote ? (
                             <p className="mt-1.5 text-xs font-medium text-brand-700">
                               {pharmacy.dutyNote}
@@ -1919,6 +2141,26 @@ export default function Search({
                     })}
                   </div>
                 )
+              ) : visiblePharmacies.length === 0 && !hasActiveFilters ? (
+                <div className="px-5 py-10 text-center">
+                  <div className="mx-auto max-w-sm rounded-2xl border border-brand-100 bg-brand-50/50 p-5">
+                    <IconPharmacy className="mx-auto h-8 w-8 text-brand-700" />
+                    <p className="mt-3 text-sm font-bold text-slate-900">
+                      Aucune pharmacie publiée pour le moment
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                      Vous tenez une officine à Abidjan ? Publiez vos horaires et
+                      disponibilités pour orienter les patients.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenAccount}
+                      className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
+                    >
+                      Inscrire ma pharmacie
+                    </button>
+                  </div>
+                </div>
               ) : nearbyPharmacies.length === 0 ? (
                 <div className="px-5 py-10 text-center">
                   <p className="text-sm font-bold text-slate-900">

@@ -12,6 +12,7 @@ import {
   IconLogo,
   IconLogout,
   IconPharmacy,
+  IconShield,
 } from "../icons";
 import { FEATURES } from "@/lib/features";
 import { COMMUNE_COORDS } from "@/lib/geo";
@@ -20,10 +21,9 @@ import type { ProfessionalType } from "@/lib/types";
 const ABIDJAN_COMMUNES = Object.keys(COMMUNE_COORDS);
 
 type Mode = "login" | "signup" | "recover";
-type EstablishmentType = "pharmacy" | "hospital";
+type EstablishmentType = "pharmacy" | "hospital" | "admin";
 
 function normalizeType(value: ProfessionalType): EstablishmentType {
-  if (value === "admin") return "pharmacy";
   if (!FEATURES.hospitals && value === "hospital") return "pharmacy";
   return value;
 }
@@ -45,7 +45,6 @@ export default function ProfessionalAuth({
   const {
     state,
     session,
-    claimedEstablishmentIds,
     demoAccounts,
     signIn,
     signUp,
@@ -61,6 +60,8 @@ export default function ProfessionalAuth({
   const [error, setError] = useState<string | null>(null);
   const [showAccounts, setShowAccounts] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showLoginCode, setShowLoginCode] = useState(false);
+  const [showSignupCode, setShowSignupCode] = useState(false);
   const [recoverEmail, setRecoverEmail] = useState("");
   const [recoverSecret, setRecoverSecret] = useState("");
   const [recoverNew, setRecoverNew] = useState("");
@@ -72,7 +73,6 @@ export default function ProfessionalAuth({
   const [signupCode, setSignupCode] = useState("");
   const [managerName, setManagerName] = useState("");
   const [role, setRole] = useState("");
-  const [existingId, setExistingId] = useState("");
   const [name, setName] = useState("");
   const [quartier, setQuartier] = useState("Cocody");
   const [address, setAddress] = useState("");
@@ -82,13 +82,20 @@ export default function ProfessionalAuth({
   useEffect(() => {
     const next = normalizeType(defaultType);
     setType(next);
-    setExistingId("");
+    if (next === "admin") {
+      setMode("login");
+    }
     setError(null);
   }, [defaultType]);
 
-  const allowedTypes: EstablishmentType[] = FEATURES.hospitals
-    ? ["pharmacy", "hospital"]
-    : ["pharmacy"];
+  const allowedTypes: EstablishmentType[] =
+    mode === "signup"
+      ? FEATURES.hospitals
+        ? ["pharmacy", "hospital"]
+        : ["pharmacy"]
+      : FEATURES.hospitals
+        ? ["pharmacy", "hospital", "admin"]
+        : ["pharmacy", "admin"];
 
   const visibleDemoAccounts = FEATURES.showDemoAccounts
     ? demoAccounts.filter(
@@ -98,26 +105,12 @@ export default function ProfessionalAuth({
       )
     : [];
 
-  const claimed = new Set(claimedEstablishmentIds);
-  const availableEstablishments =
-    type === "pharmacy"
-      ? state.pharmacies
-          .filter((item) => !claimed.has(item.id))
-          .map((item) => ({
-            id: item.id,
-            label: `${item.name} — ${item.quartier}`,
-          }))
-      : state.hospitals
-          .filter((item) => !claimed.has(item.id))
-          .map((item) => ({
-            id: item.id,
-            label: `${item.name} — ${item.quartier}`,
-          }));
-
   const switchType = (next: EstablishmentType) => {
     const resolved = normalizeType(next);
     setType(resolved);
-    setExistingId("");
+    if (resolved === "admin" && mode === "signup") {
+      setMode("login");
+    }
     setError(null);
   };
 
@@ -130,7 +123,11 @@ export default function ProfessionalAuth({
           : null;
 
     const targetType = normalizeType(
-      session.type === "hospital" ? "hospital" : "pharmacy",
+      session.type === "admin"
+        ? "admin"
+        : session.type === "hospital"
+          ? "hospital"
+          : "pharmacy",
     );
 
     return (
@@ -203,6 +200,7 @@ export default function ProfessionalAuth({
   const submitSignup = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
+    if (type === "admin") return;
     setBusy(true);
     const result = await signUp({
       type,
@@ -210,13 +208,12 @@ export default function ProfessionalAuth({
       accessCode: signupCode,
       managerName,
       role,
-      existingEstablishmentId: existingId || undefined,
       name,
       quartier,
       address,
       phone,
       licenseNumber:
-        type === "pharmacy" && !existingId && licenseNumber.trim()
+        type === "pharmacy" && licenseNumber.trim()
           ? licenseNumber.trim()
           : undefined,
     });
@@ -226,7 +223,11 @@ export default function ProfessionalAuth({
       return;
     }
     setError(null);
-    notify("Compte pharmacie créé — votre officine est en ligne.");
+    notify(
+      type === "pharmacy"
+        ? "Compte créé — votre officine est en attente de validation par l'administration Kéné."
+        : "Compte établissement créé.",
+    );
     if (type !== normalizeType(defaultType)) {
       onOpenOther(type);
     }
@@ -268,16 +269,22 @@ export default function ProfessionalAuth({
           <span>Pharmacies</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === "signup" ? "login" : "signup");
-            setError(null);
-          }}
-          className="inline-flex h-9 items-center rounded-lg border border-white/15 bg-[#111111] px-4 text-sm font-medium text-white transition hover:bg-white/10"
-        >
-          {mode === "signup" ? "Se connecter" : "S'inscrire"}
-        </button>
+        {type !== "admin" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "signup" ? "login" : "signup");
+              setError(null);
+            }}
+            className="inline-flex h-9 items-center rounded-lg border border-white/15 bg-[#111111] px-4 text-sm font-medium text-white transition hover:bg-white/10"
+          >
+            {mode === "signup" ? "Se connecter" : "S'inscrire"}
+          </button>
+        ) : (
+          <span className="text-xs font-medium text-neutral-400">
+            Administration
+          </span>
+        )}
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center px-5 py-8">
@@ -296,14 +303,23 @@ export default function ProfessionalAuth({
           </h1>
           <p className="mt-2 text-center text-sm text-neutral-400">
             {mode === "login"
-              ? "Espace pharmacie vérifiée"
+              ? type === "admin"
+                ? "Espace administration et modération Kéné"
+                : type === "hospital"
+                  ? "Espace urgences hospitalières"
+                  : "Espace pharmacie vérifiée"
               : mode === "signup"
-                ? "Publiez vos stocks et vos gardes en temps réel"
+                ? "Créez votre officine — validation par l'administration Kéné avant publication"
                 : "Utilisez votre code de secours reçu à l'inscription"}
           </p>
 
           {allowedTypes.length > 1 && mode !== "recover" ? (
-            <div className="mt-6 grid grid-cols-2 gap-2">
+            <div
+              className={cn(
+                "mt-6 grid gap-2",
+                allowedTypes.length === 3 ? "grid-cols-3" : "grid-cols-2",
+              )}
+            >
               {allowedTypes.map((item) => (
                 <button
                   key={item}
@@ -319,10 +335,18 @@ export default function ProfessionalAuth({
                 >
                   {item === "pharmacy" ? (
                     <IconPharmacy className="h-4 w-4" />
-                  ) : (
+                  ) : item === "hospital" ? (
                     <IconHospital className="h-4 w-4" />
+                  ) : (
+                    <IconShield className="h-4 w-4" />
                   )}
-                  <span>{item === "pharmacy" ? "Pharmacie" : "Hôpital"}</span>
+                  <span>
+                    {item === "pharmacy"
+                      ? "Pharmacien"
+                      : item === "hospital"
+                        ? "Hôpital"
+                        : "Admin"}
+                  </span>
                 </button>
               ))}
             </div>
@@ -348,22 +372,30 @@ export default function ProfessionalAuth({
                     }}
                   />
                 </div>
-                <div>
+                <div className="relative">
                   <label className="sr-only" htmlFor="pro-code">
                     Mot de passe / code d&apos;accès
                   </label>
                   <input
                     id="pro-code"
-                    type="password"
+                    type={showLoginCode ? "text" : "password"}
                     autoComplete="current-password"
                     placeholder="Mot de passe / code d'accès"
-                    className={DARK_INPUT}
+                    className={cn(DARK_INPUT, "pr-20")}
                     value={code}
                     onChange={(event) => {
                       setCode(event.target.value);
                       setError(null);
                     }}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginCode((prev) => !prev)}
+                    aria-pressed={showLoginCode}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-300 transition hover:bg-white/10 hover:text-white"
+                  >
+                    {showLoginCode ? "Masquer" : "Afficher"}
+                  </button>
                 </div>
 
                 {error ? (
@@ -466,117 +498,112 @@ export default function ProfessionalAuth({
                 </div>
               ) : null}
 
-              <p className="mt-7 text-center text-sm text-neutral-400">
-                Vous n&apos;avez pas de compte ?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("signup");
-                    setError(null);
-                  }}
-                  className="font-medium text-sky-400 hover:underline"
-                >
-                  Inscrivez-vous
-                </button>
-              </p>
+              {type !== "admin" ? (
+                <p className="mt-7 text-center text-sm text-neutral-400">
+                  Vous n&apos;avez pas de compte ?{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("signup");
+                      setError(null);
+                    }}
+                    className="font-medium text-sky-400 hover:underline"
+                  >
+                    Inscrivez-vous
+                  </button>
+                </p>
+              ) : null}
             </div>
           ) : mode === "signup" ? (
             <div className="mt-7">
               <form onSubmit={submitSignup} className="space-y-4">
-                <div>
-                  <label className={DARK_LABEL} htmlFor="signup-establishment">
-                    Votre officine
-                  </label>
-                  <select
-                    id="signup-establishment"
-                    className={DARK_INPUT}
-                    value={existingId}
-                    onChange={(event) => {
-                      setExistingId(event.target.value);
-                      setError(null);
-                    }}
-                  >
-                    <option value="">Inscrire une nouvelle pharmacie</option>
-                    {availableEstablishments.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {!existingId ? (
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
-                      <label className={DARK_LABEL} htmlFor="signup-name">
-                        Nom de la pharmacie
-                      </label>
-                      <input
-                        id="signup-name"
-                        className={DARK_INPUT}
-                        placeholder="Pharmacie de la Paix"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className={DARK_LABEL} htmlFor="signup-quartier">
-                        Quartier / commune
-                      </label>
-                      <select
-                        id="signup-quartier"
-                        className={DARK_INPUT}
-                        value={quartier}
-                        onChange={(event) => setQuartier(event.target.value)}
-                      >
-                        {ABIDJAN_COMMUNES.map((commune) => (
-                          <option key={commune} value={commune}>
-                            {commune}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className={DARK_LABEL} htmlFor="signup-phone">
-                        Téléphone
-                      </label>
-                      <input
-                        id="signup-phone"
-                        className={DARK_INPUT}
-                        placeholder="+225 07 00 00 00 00"
-                        value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className={DARK_LABEL} htmlFor="signup-address">
-                        Adresse
-                      </label>
-                      <input
-                        id="signup-address"
-                        className={DARK_INPUT}
-                        placeholder="Rue des Jardins, près du carrefour"
-                        value={address}
-                        onChange={(event) => setAddress(event.target.value)}
-                      />
-                    </div>
-                    {type === "pharmacy" ? (
-                      <div className="sm:col-span-2">
-                        <label className={DARK_LABEL} htmlFor="signup-license">
-                          N° d&apos;agrément / licence (optionnel)
-                        </label>
-                        <input
-                          id="signup-license"
-                          className={cn(DARK_INPUT, "font-mono")}
-                          placeholder="CI-ONP-2026-0842"
-                          maxLength={60}
-                          value={licenseNumber}
-                          onChange={(event) => setLicenseNumber(event.target.value)}
-                        />
-                      </div>
-                    ) : null}
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className={DARK_LABEL} htmlFor="signup-name">
+                      Nom de la pharmacie
+                    </label>
+                    <input
+                      id="signup-name"
+                      className={DARK_INPUT}
+                      placeholder="Pharmacie de la Paix"
+                      value={name}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        setError(null);
+                      }}
+                    />
                   </div>
-                ) : null}
+                  <div>
+                    <label className={DARK_LABEL} htmlFor="signup-quartier">
+                      Quartier / commune
+                    </label>
+                    <select
+                      id="signup-quartier"
+                      className={DARK_INPUT}
+                      value={quartier}
+                      onChange={(event) => {
+                        setQuartier(event.target.value);
+                        setError(null);
+                      }}
+                    >
+                      {ABIDJAN_COMMUNES.map((commune) => (
+                        <option key={commune} value={commune}>
+                          {commune}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={DARK_LABEL} htmlFor="signup-phone">
+                      Téléphone
+                    </label>
+                    <input
+                      id="signup-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      className={DARK_INPUT}
+                      placeholder="+225 07 00 00 00 00"
+                      value={phone}
+                      onChange={(event) => {
+                        setPhone(event.target.value);
+                        setError(null);
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={DARK_LABEL} htmlFor="signup-address">
+                      Adresse
+                    </label>
+                    <input
+                      id="signup-address"
+                      className={DARK_INPUT}
+                      placeholder="Rue des Jardins, près du carrefour"
+                      value={address}
+                      onChange={(event) => {
+                        setAddress(event.target.value);
+                        setError(null);
+                      }}
+                    />
+                  </div>
+                  {type === "pharmacy" ? (
+                    <div className="sm:col-span-2">
+                      <label className={DARK_LABEL} htmlFor="signup-license">
+                        N° d&apos;agrément / licence ONP (optionnel)
+                      </label>
+                      <input
+                        id="signup-license"
+                        className={cn(DARK_INPUT, "font-mono")}
+                        placeholder="CI-ONP-2026-0842"
+                        maxLength={60}
+                        value={licenseNumber}
+                        onChange={(event) => {
+                          setLicenseNumber(event.target.value);
+                          setError(null);
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
 
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <div>
@@ -588,7 +615,10 @@ export default function ProfessionalAuth({
                       className={DARK_INPUT}
                       placeholder="Dr Aya Konan"
                       value={managerName}
-                      onChange={(event) => setManagerName(event.target.value)}
+                      onChange={(event) => {
+                        setManagerName(event.target.value);
+                        setError(null);
+                      }}
                     />
                   </div>
                   <div>
@@ -600,7 +630,10 @@ export default function ProfessionalAuth({
                       className={DARK_INPUT}
                       placeholder="Pharmacien titulaire"
                       value={role}
-                      onChange={(event) => setRole(event.target.value)}
+                      onChange={(event) => {
+                        setRole(event.target.value);
+                        setError(null);
+                      }}
                     />
                   </div>
                   <div>
@@ -614,24 +647,47 @@ export default function ProfessionalAuth({
                       className={DARK_INPUT}
                       placeholder="contact@monofficine.ci"
                       value={signupEmail}
-                      onChange={(event) => setSignupEmail(event.target.value)}
+                      onChange={(event) => {
+                        setSignupEmail(event.target.value);
+                        setError(null);
+                      }}
                     />
                   </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-code">
-                      Mot de passe (6 à 72 car.)
+                      Code d&apos;accès (6 à 72 car.)
                     </label>
-                    <input
-                      id="signup-code"
-                      type="password"
-                      autoComplete="new-password"
-                      className={DARK_INPUT}
-                      placeholder="••••••••"
-                      value={signupCode}
-                      onChange={(event) => setSignupCode(event.target.value)}
-                    />
+                    <div className="relative">
+                      <input
+                        id="signup-code"
+                        type={showSignupCode ? "text" : "password"}
+                        autoComplete="new-password"
+                        className={cn(DARK_INPUT, "pr-20")}
+                        placeholder="••••••••"
+                        value={signupCode}
+                        onChange={(event) => {
+                          setSignupCode(event.target.value);
+                          setError(null);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupCode((prev) => !prev)}
+                        aria-pressed={showSignupCode}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-300 transition hover:bg-white/10 hover:text-white"
+                      >
+                        {showSignupCode ? "Masquer" : "Afficher"}
+                      </button>
+                    </div>
                   </div>
                 </div>
+
+                <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-200">
+                  Votre officine sera créée <strong>en attente de validation par
+                  l&apos;administration Kéné</strong> avant d&apos;apparaître aux
+                  patients. Vous pourrez renseigner vos informations et votre
+                  stock dès maintenant.
+                </p>
 
                 {error ? (
                   <p
@@ -755,7 +811,7 @@ export default function ProfessionalAuth({
       </main>
 
       <footer className="py-6 text-center text-xs text-neutral-500">
-        Outil d&apos;information uniquement · Politique de confidentialité
+        Outil d&apos;information uniquement · Aucune vente ni réservation en ligne
       </footer>
     </div>
   );

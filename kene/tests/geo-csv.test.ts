@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseStockCsv, STOCK_CSV_TEMPLATE } from "../lib/csv";
+import {
+  exportStockToCsv,
+  MAX_CSV_ROWS,
+  parseStockCsv,
+  STOCK_CSV_TEMPLATE,
+} from "../lib/csv";
 import {
   ABIDJAN_CENTER,
   COMMUNE_COORDS,
@@ -78,12 +83,42 @@ test("parseStockCsv parse le modèle, les séparateurs, les guillemets et valide
   assert.equal(res.errors.length, 2);
 });
 
-test("parseStockCsv plafonne l'import à 200 lignes", () => {
+test("parseStockCsv plafonne l'import à MAX_CSV_ROWS (1000) lignes", () => {
+  assert.equal(MAX_CSV_ROWS, 1000);
   const lines = ["nom;prix;quantite"];
-  for (let i = 1; i <= 205; i += 1) {
+  for (let i = 1; i <= MAX_CSV_ROWS + 5; i += 1) {
     lines.push(`Médicament ${i};1000;5`);
   }
   const res = parseStockCsv(lines.join("\n"));
-  assert.equal(res.rows.length, 200);
-  assert.ok(res.errors.some((e) => e.includes("200")));
+  assert.equal(res.rows.length, MAX_CSV_ROWS);
+  assert.ok(res.errors.some((e) => e.includes(String(MAX_CSV_ROWS))));
+});
+
+test("exportStockToCsv génère un CSV point-virgule avec échappement des guillemets compatible avec parseStockCsv", () => {
+  const csv = exportStockToCsv([
+    {
+      name: 'Paracétamol "Fort"; 500 mg',
+      dci: "Paracétamol",
+      form: "Boîte de 20",
+      category: "Douleur & fièvre",
+      price: 700,
+      quantity: 42,
+    },
+    {
+      name: "Amoxicilline 500 mg",
+      dci: "Amoxicilline",
+      form: "Boîte de 12",
+      category: "Antibiotiques",
+      price: 2500,
+      quantity: 10,
+    },
+  ]);
+
+  const parsed = parseStockCsv(csv);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0].name, 'Paracétamol "Fort"; 500 mg');
+  assert.equal(parsed.rows[0].price, 700);
+  assert.equal(parsed.rows[0].quantity, 42);
+  assert.equal(parsed.rows[1].name, "Amoxicilline 500 mg");
 });

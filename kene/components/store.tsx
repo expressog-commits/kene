@@ -147,6 +147,20 @@ interface StoreValue {
     pharmacyId: string,
     status: VerificationStatus,
   ) => Promise<ActionResult>;
+  adminCreatePharmacy: (input: {
+    name: string;
+    quartier: string;
+    address: string;
+    phone: string;
+    whatsapp?: string;
+    licenseNumber?: string;
+    openFrom?: number;
+    openTo?: number;
+    onDuty?: boolean;
+    dutyNote?: string;
+    verificationStatus?: VerificationStatus;
+  }) => Promise<ActionResult>;
+  adminDeletePharmacy: (pharmacyId: string) => Promise<ActionResult>;
   updateHospital: (hospitalId: string, patch: Partial<Hospital>) => void;
   updateUnit: (
     hospitalId: string,
@@ -866,6 +880,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [enqueueAction],
   );
 
+  const adminCreatePharmacy = useCallback<StoreValue["adminCreatePharmacy"]>(
+    async (input) => {
+      const res = await enqueueAction(
+        "adminCreatePharmacy",
+        { ...input },
+        { silentError: true, applyImmediately: true },
+      );
+      return { ok: res.ok, error: res.error };
+    },
+    [enqueueAction],
+  );
+
+  const adminDeletePharmacy = useCallback<StoreValue["adminDeletePharmacy"]>(
+    async (pharmacyId) => {
+      cancelDebouncePrefix(`pharmacy:${pharmacyId}:`);
+      cancelDebouncePrefix(`stock:${pharmacyId}:`);
+      const res = await enqueueAction(
+        "adminDeletePharmacy",
+        { pharmacyId },
+        { silentError: true, applyImmediately: true },
+      );
+      return { ok: res.ok, error: res.error };
+    },
+    [cancelDebouncePrefix, enqueueAction],
+  );
+
   const updateHospital = useCallback<StoreValue["updateHospital"]>(
     (hospitalId, patch) => {
       const key = `hospital:${hospitalId}:${Object.keys(patch).sort().join(",")}`;
@@ -1130,6 +1170,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toggleDuty,
       bulkImportStock,
       setPharmacyVerification,
+      adminCreatePharmacy,
+      adminDeletePharmacy,
       updateHospital,
       updateUnit,
       addUnit,
@@ -1175,6 +1217,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toggleDuty,
     bulkImportStock,
     setPharmacyVerification,
+    adminCreatePharmacy,
+    adminDeletePharmacy,
     updateHospital,
     updateUnit,
     addUnit,

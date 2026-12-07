@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { parseStockCsv, type CsvStockRow } from "@/lib/csv";
+import { MAX_CSV_ROWS, parseStockCsv, type CsvStockRow } from "@/lib/csv";
 import { CATEGORIES, normalize, serviceId, unitAvailable } from "@/lib/engine";
 import { FEATURES } from "@/lib/features";
 import { ABIDJAN_CENTER, coordsForQuartier, haversineKm } from "@/lib/geo";
@@ -70,6 +70,24 @@ const bulkRowSchema = z.object({
 const setVerificationSchema = z.object({
   pharmacyId: z.string().min(1).max(60),
   status: z.enum(["verified", "pending", "suspended"]),
+});
+
+const adminCreatePharmacySchema = z.object({
+  name: z.string().trim().min(1, "Le nom de l'officine est obligatoire.").max(120),
+  quartier: z.string().trim().min(1, "La commune est obligatoire.").max(80),
+  address: z.string().trim().min(1, "L'adresse est obligatoire.").max(180),
+  phone: z.string().trim().min(1, "Le téléphone est obligatoire.").max(40),
+  whatsapp: z.string().max(40).optional(),
+  licenseNumber: z.string().max(60).optional(),
+  openFrom: z.coerce.number().int().min(0).max(23).optional(),
+  openTo: z.coerce.number().int().min(1).max(24).optional(),
+  onDuty: z.boolean().optional(),
+  dutyNote: z.string().max(160).optional(),
+  verificationStatus: z.enum(["verified", "pending", "suspended"]).optional(),
+});
+
+const adminDeletePharmacySchema = z.object({
+  pharmacyId: z.string().trim().min(1).max(60),
 });
 
 function sameOriginGuard(request: Request) {
@@ -151,6 +169,10 @@ export async function POST(request: Request) {
         return await bulkImportStock(auth, body);
       case "setPharmacyVerification":
         return await setPharmacyVerification(auth, body);
+      case "adminCreatePharmacy":
+        return await adminCreatePharmacy(auth, body);
+      case "adminDeletePharmacy":
+        return await adminDeletePharmacy(auth, body);
       case "updateHospital":
         return await updateHospital(auth, body);
       case "updateUnit":
@@ -577,8 +599,8 @@ async function bulkImportStock(
     rows = result.rows;
     parseErrors.push(...result.errors);
   } else if (Array.isArray(body.rows)) {
-    if (body.rows.length > 200) {
-      return jsonError("Import plafonné à 200 lignes maximum.");
+    if (body.rows.length > MAX_CSV_ROWS) {
+      return jsonError(`Import plafonné à ${MAX_CSV_ROWS} lignes maximum.`);
     }
     body.rows.forEach((rawRow, idx) => {
       const parsed = bulkRowSchema.safeParse(rawRow);
@@ -636,7 +658,7 @@ async function bulkImportStock(
 
     const stockSet = new Set(currentStock.map((item) => item.medicineId));
 
-    for (const row of rows.slice(0, 200)) {
+    for (const row of rows.slice(0, MAX_CSV_ROWS)) {
       if (
         !Number.isFinite(row.price) ||
         row.price < 0 ||
@@ -760,6 +782,105 @@ async function setPharmacyVerification(
   await logActivity(
     "admin",
     `${pharmacy.name} : statut de vérification passé à « ${statusLabel} ».`,
+  );
+
+  return jsonOk({ state: await loadPublicState(auth) });
+}
+
+async function adminCreatePharmacy(
+  auth: AuthContext,
+  body: Record<string, unknown>,
+) {
+  if (!auth || auth.account.type !== "admin") {
+    return jsonError("Action réservée à l'administrateur.", 403);
+  }
+
+  const parsed = parseZod(adminCreatePharmacySchema, body);
+  if (!parsed.success) return jsonError(parsed.error);
+
+  const data = parsed.data;
+  const openFrom = data.openFrom ?? 8;
+  const openTo = data.openTo ?? 20;
+  if (openTo <= openFrom) {
+    return jsonError(
+      "L'heure de fermeture doit être postérieure à l'heure d'ouverture.",
+    );
+  }
+
+  const name = text(data.name, 120);
+  const quartier = text(data.quartier, 80);
+  const address = text(data.address, 180);
+  const phone = text(data.phone, 40);
+  const whatsapp = text(data.whatsapp, 40) || phone;
+  const licenseNumber = text(data.licenseNumber, 60);
+  const onDuty = Boolean(data.onDuty);
+  const dutyNote = text(data.dutyNote, 160);
+  const verificationStatus = data.verificationStatus ?? "verified";
+
+  const coords = coordsForQuartier(quartier);
+  const distanceKm = haversineKm(ABIDJAN_CENTER, coords);
+  const now = new Date();
+  const id = `ph_${randomUUID().slice(0, 8)}`;
+
+  const created = await prisma.pharmacy.create({
+    data: {
+      id,
+      name,
+      quartier,
+      address,
+      phone,
+      whatsapp,
+      distanceKm,
+      latitude: coords.lat,
+      longitude: coords.lng,
+      openFrom,
+      openTo,
+      onDuty,
+      dutyNote,
+      verificationStatus,
+      licenseNumber,
+      verifiedAt: verificationStatus === "verified" ? now : null,
+      updatedAt: now,
+    },
+  });
+
+  await logActivity(
+    "admin",
+    `${created.name} (${created.quartier}) ajoutée par l'administration.`,
+  );
+
+  return jsonOk({ state: await loadPublicState(auth) });
+}
+
+async function adminDeletePharmacy(
+  auth: AuthContext,
+  body: Record<string, unknown>,
+) {
+  if (!auth || auth.account.type !== "admin") {
+    return jsonError("Action réservée à l'administrateur.", 403);
+  }
+
+  const parsed = parseZod(adminDeletePharmacySchema, body);
+  if (!parsed.success) return jsonError(parsed.error);
+
+  const { pharmacyId } = parsed.data;
+  const pharmacy = await prisma.pharmacy.findUnique({
+    where: { id: pharmacyId },
+  });
+  if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+
+  await prisma.$transaction([
+    prisma.account.deleteMany({
+      where: { type: "pharmacy", establishmentId: pharmacyId },
+    }),
+    prisma.pharmacy.delete({
+      where: { id: pharmacyId },
+    }),
+  ]);
+
+  await logActivity(
+    "admin",
+    `${pharmacy.name} supprimée par l'administration.`,
   );
 
   return jsonOk({ state: await loadPublicState(auth) });

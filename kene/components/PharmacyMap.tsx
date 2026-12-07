@@ -52,6 +52,12 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function getGoogleTileUrl(style: TileMapStyle): string {
+  return style === "hybrid"
+    ? "https://mt{s}.google.com/vt/lyrs=y&hl=fr&x={x}&y={y}&z={z}"
+    : "https://mt{s}.google.com/vt/lyrs=m&hl=fr&x={x}&y={y}&z={z}";
+}
+
 function buildPopupHtml(
   marker: PharmacyMapMarker,
   userLocation?: UserLocation | null,
@@ -77,6 +83,9 @@ function buildPopupHtml(
       ? `<span style="font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:#045D56;">${escapeHtml(priceLabel)}</span>`
       : "",
     `</div>`,
+    pharmacy.address?.trim()
+      ? `<p style="margin:4px 0 0;font-size:12px;line-height:1.35;color:#475569;">${escapeHtml(pharmacy.address.trim())}</p>`
+      : "",
     `<p style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#334155;">${escapeHtml(pharmacy.quartier)} · <strong style="color:#0F172A;">${escapeHtml(distanceLabel(distanceKm))}</strong></p>`,
     `<p style="margin:3px 0 0;font-size:13px;line-height:1.4;color:#475569;">${escapeHtml(openingLabel(pharmacy))}</p>`,
     badgeText
@@ -190,6 +199,7 @@ function mountGoogleTileLayer(
   style: TileMapStyle,
   tileLayerRef: MutableRefObject<LType.TileLayer | null>,
   mapRef: MutableRefObject<LType.Map | null>,
+  isOsmFallbackRef: MutableRefObject<boolean>,
 ) {
   if (tileLayerRef.current) {
     tileLayerRef.current.off("tileerror");
@@ -197,10 +207,8 @@ function mountGoogleTileLayer(
     tileLayerRef.current = null;
   }
 
-  const tileUrl =
-    style === "hybrid"
-      ? "https://mt{s}.google.com/vt/lyrs=y&hl=fr&x={x}&y={y}&z={z}"
-      : "https://mt{s}.google.com/vt/lyrs=m&hl=fr&x={x}&y={y}&z={z}";
+  isOsmFallbackRef.current = false;
+  const tileUrl = getGoogleTileUrl(style);
 
   const googleLayer = L.tileLayer(tileUrl, {
     subdomains: ["0", "1", "2", "3"],
@@ -216,6 +224,7 @@ function mountGoogleTileLayer(
     failedTiles += 1;
     if (failedTiles >= 4 && mapRef.current) {
       fellBack = true;
+      isOsmFallbackRef.current = true;
       googleLayer.off("tileerror");
       mapRef.current.removeLayer(googleLayer);
       const osmFallback = L.tileLayer(
@@ -314,6 +323,7 @@ export default function PharmacyMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LType.Map | null>(null);
   const tileLayerRef = useRef<LType.TileLayer | null>(null);
+  const isOsmFallbackRef = useRef(false);
   const appliedTileStyleRef = useRef<TileMapStyle | null>(null);
   const layerRef = useRef<LType.LayerGroup | null>(null);
   const leafletRef = useRef<typeof LType | null>(null);
@@ -388,7 +398,14 @@ export default function PharmacyMap({
 
         const initialTileStyle: TileMapStyle =
           mapStyleRef.current === "hybrid" ? "hybrid" : "roadmap";
-        mountGoogleTileLayer(L, map, initialTileStyle, tileLayerRef, mapRef);
+        mountGoogleTileLayer(
+          L,
+          map,
+          initialTileStyle,
+          tileLayerRef,
+          mapRef,
+          isOsmFallbackRef,
+        );
         appliedTileStyleRef.current = initialTileStyle;
 
         layerRef.current = L.layerGroup().addTo(map);
@@ -468,7 +485,19 @@ export default function PharmacyMap({
     if (!L || !map) return;
 
     if (appliedTileStyleRef.current !== mapStyle) {
-      mountGoogleTileLayer(L, map, mapStyle, tileLayerRef, mapRef);
+      if (!isOsmFallbackRef.current && tileLayerRef.current) {
+        tileLayerRef.current.setUrl(getGoogleTileUrl(mapStyle));
+        tileLayerRef.current.redraw();
+      } else if (!tileLayerRef.current) {
+        mountGoogleTileLayer(
+          L,
+          map,
+          mapStyle,
+          tileLayerRef,
+          mapRef,
+          isOsmFallbackRef,
+        );
+      }
       appliedTileStyleRef.current = mapStyle;
     }
 
@@ -525,6 +554,7 @@ export default function PharmacyMap({
       markerMap.clear();
       tileLayerRef.current?.off("tileerror");
       tileLayerRef.current = null;
+      isOsmFallbackRef.current = false;
       appliedTileStyleRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
@@ -541,7 +571,7 @@ export default function PharmacyMap({
           aria-label="Carte des pharmacies à Abidjan"
           className={cn(
             "h-full min-h-[420px] w-full overflow-hidden rounded-2xl bg-slate-100",
-            mapStyle === "embed" && "invisible pointer-events-none",
+            mapStyle === "embed" && "pointer-events-none",
           )}
         />
         {mapStyle === "embed" ? (
@@ -579,7 +609,7 @@ export default function PharmacyMap({
           aria-label="Carte des pharmacies à Abidjan"
           className={cn(
             "h-full w-full",
-            mapStyle === "embed" && "invisible pointer-events-none",
+            mapStyle === "embed" && "pointer-events-none",
           )}
         />
         {mapStyle === "embed" ? (

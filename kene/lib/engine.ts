@@ -66,7 +66,23 @@ function matchesMedicine(medicine: Medicine, terms: string[]): boolean {
   const haystack = normalize(
     `${medicine.name} ${medicine.dci} ${medicine.category} ${medicine.form}`,
   );
-  return terms.every((term) => haystack.includes(term));
+  let tokens: string[] | null = null;
+  return terms.every((term) => {
+    if (haystack.includes(term)) return true;
+    if (term.length < 5) return false;
+    const normalizedTerm = ocrNormalizeWord(term);
+    if (haystack.includes(normalizedTerm)) return true;
+    if (!tokens) {
+      tokens = haystack
+        .split(/[^a-z0-9]+/)
+        .filter((token) => token.length >= 5);
+    }
+    return tokens.some(
+      (token) =>
+        levenshteinAtMostOne(term, token) ||
+        levenshteinAtMostOne(normalizedTerm, token),
+    );
+  });
 }
 
 function parseIsoMs(iso?: string | null): number {
@@ -424,6 +440,99 @@ export function popularMedicines(state: AppState, limit = 8): Medicine[] {
     .map((entry) => entry.medicine);
 }
 
+const ALT_STOPWORDS = new Set([
+  "acide",
+  "sels",
+  "orale",
+  "fievre",
+  "douleur",
+  "palu",
+  "paludisme",
+  "malaria",
+  "toux",
+  "rhume",
+  "diarrhee",
+  "ventre",
+  "estomac",
+  "allergie",
+  "infection",
+  "brulure",
+  "reflux",
+  "vermifuge",
+  "vers",
+  "corticoide",
+  "inflammation",
+  "plaie",
+  "pansement",
+  "soin",
+  "yeux",
+  "gorge",
+  "antiseptique",
+  "antiacide",
+]);
+
+function extractDciKeywords(medicine: Medicine): Set<string> {
+  const tokens = normalize(medicine.dci)
+    .split(/[^a-z0-9]+/)
+    .filter(
+      (token) =>
+        token.length >= 4 && !/^\d+$/.test(token) && !ALT_STOPWORDS.has(token),
+    );
+  return new Set(tokens);
+}
+
+export function findAlternativeMedicines(
+  state: AppState,
+  medicineId: string,
+  pharmacyId: string,
+  limit = 3,
+): Array<{ medicine: Medicine; stock: StockItem }> {
+  if (limit <= 0) return [];
+  const target = state.medicines.find((m) => m.id === medicineId);
+  if (!target) return [];
+
+  const targetDci = extractDciKeywords(target);
+  const candidates: Array<{
+    medicine: Medicine;
+    stock: StockItem;
+    sharesDci: boolean;
+  }> = [];
+
+  for (const stock of state.stock) {
+    if (
+      stock.pharmacyId !== pharmacyId ||
+      stock.medicineId === medicineId ||
+      stock.quantity <= 0
+    ) {
+      continue;
+    }
+    const medicine = state.medicines.find((m) => m.id === stock.medicineId);
+    if (!medicine) continue;
+
+    const medDci = extractDciKeywords(medicine);
+    let sharesDci = false;
+    for (const kw of targetDci) {
+      if (medDci.has(kw)) {
+        sharesDci = true;
+        break;
+      }
+    }
+    if (!sharesDci && medicine.category !== target.category) {
+      continue;
+    }
+    candidates.push({ medicine, stock, sharesDci });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.sharesDci !== b.sharesDci) return a.sharesDci ? -1 : 1;
+    return a.stock.price - b.stock.price;
+  });
+
+  return candidates
+    .slice(0, limit)
+    .map(({ medicine, stock }) => ({ medicine, stock }));
+}
+
 export function pharmacyName(state: AppState, id: string): string {
   return state.pharmacies.find((pharmacy) => pharmacy.id === id)?.name ?? "Pharmacie";
 }
@@ -668,6 +777,33 @@ const OCR_STOPWORDS = new Set([
   "serum",
   "sels",
   "orale",
+  "fievre",
+  "douleur",
+  "palu",
+  "paludisme",
+  "malaria",
+  "toux",
+  "rhume",
+  "diarrhee",
+  "ventre",
+  "estomac",
+  "allergie",
+  "infection",
+  "brulure",
+  "reflux",
+  "vermifuge",
+  "vers",
+  "corticoide",
+  "inflammation",
+  "plaie",
+  "pansement",
+  "soin",
+  "yeux",
+  "gorge",
+  "antiseptique",
+  "antiacide",
+  "modifie",
+  "steriles",
 ]);
 
 const DISTINCTIVE_PHRASES = [
@@ -726,6 +862,7 @@ function levenshteinAtMostOne(a: string, b: string): boolean {
 function extractMedicineSignature(medicine: Medicine): {
   keywords: string[];
   phrases: string[];
+  dosages: Set<string>;
 } {
   const collapsed = normalize(`${medicine.name} ${medicine.dci}`)
     .replace(/[^a-z0-9]+/g, " ")
@@ -733,7 +870,12 @@ function extractMedicineSignature(medicine: Medicine): {
   const tokens = collapsed ? collapsed.split(" ") : [];
 
   const keywordSet = new Set<string>();
+  const dosages = new Set<string>();
   for (const token of tokens) {
+    if (/^\d+$/.test(token) && token.length >= 2) {
+      dosages.add(token);
+      continue;
+    }
     if (token === "sro" || token === "tdr") {
       keywordSet.add(token);
       continue;
@@ -751,7 +893,7 @@ function extractMedicineSignature(medicine: Medicine): {
     collapsed.includes(phrase),
   );
 
-  return { keywords: [...keywordSet], phrases };
+  return { keywords: [...keywordSet], phrases, dosages };
 }
 
 export function matchMedicinesFromText(
@@ -781,7 +923,11 @@ export function matchMedicinesFromText(
     const normalizedLine = tokens.join(" ");
     const hasPediatricMarker = PEDIATRIC_MARKERS_RE.test(normalizedLine);
 
-    const lineMatches: Array<{ medicine: Medicine; score: number }> = [];
+    const lineMatches: Array<{
+      medicine: Medicine;
+      score: number;
+      matchedKeywords: Set<string>;
+    }> = [];
 
     for (const entry of signatures) {
       let score = 0;
@@ -816,6 +962,11 @@ export function matchMedicinesFromText(
       }
 
       if (score > 0) {
+        for (const token of tokens) {
+          if (entry.dosages.has(token)) {
+            score += 2;
+          }
+        }
         if (entry.medicine.id === "med_paracetamol_siro") {
           score += hasPediatricMarker ? 3 : -2;
         } else if (entry.medicine.id === "med_paracetamol") {
@@ -825,7 +976,7 @@ export function matchMedicinesFromText(
 
       const threshold = hasFuzzyOrPhraseMatch ? 2 : 3;
       if (score >= threshold) {
-        lineMatches.push({ medicine: entry.medicine, score });
+        lineMatches.push({ medicine: entry.medicine, score, matchedKeywords });
       }
     }
 
@@ -845,7 +996,17 @@ export function matchMedicinesFromText(
 
     lineMatches.sort((a, b) => b.score - a.score);
 
-    for (const { medicine } of lineMatches) {
+    const lineClaimedKeywords = new Set<string>();
+    for (const { medicine, matchedKeywords } of lineMatches) {
+      if (
+        matchedKeywords.size > 0 &&
+        [...matchedKeywords].every((kw) => lineClaimedKeywords.has(kw))
+      ) {
+        continue;
+      }
+      for (const kw of matchedKeywords) {
+        lineClaimedKeywords.add(kw);
+      }
       if (seenIds.has(medicine.id)) continue;
       seenIds.add(medicine.id);
       selected.push(medicine);

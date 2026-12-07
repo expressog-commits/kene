@@ -264,6 +264,13 @@ export default function PrescriptionPhotoPanel({
   const [manualTextOpen, setManualTextOpen] = useState(false);
   const [manualText, setManualText] = useState("");
 
+  const recognizedText = photo?.recognizedText?.trim() ?? "";
+  useEffect(() => {
+    if (!recognizedText) return;
+    setManualText(recognizedText);
+    setManualTextOpen(true);
+  }, [recognizedText]);
+
   const stopCameraStream = useCallback(() => {
     const activeStream = streamRef.current;
     if (activeStream) {
@@ -384,6 +391,11 @@ export default function PrescriptionPhotoPanel({
         file,
         recognizedText: extractedText,
       });
+
+      if (extractedText) {
+        setManualText(extractedText);
+        setManualTextOpen(true);
+      }
 
       const matches = extractedText
         ? matchMedicinesFromText(medicinesState, extractedText, 8)
@@ -579,8 +591,8 @@ export default function PrescriptionPhotoPanel({
           <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
             <IconShield className="h-3.5 w-3.5 shrink-0 text-brand-700" />
             <span>
-              Confidentialité : la photo reste sur votre appareil et n&apos;est
-              jamais enregistrée.
+              Confidentialité : aucune photo n&apos;est conservée ; l&apos;image
+              sert uniquement à lire vos médicaments puis est supprimée.
             </span>
           </p>
         </div>
@@ -628,7 +640,7 @@ export default function PrescriptionPhotoPanel({
               type="button"
               onClick={() => void handleRotatePhoto()}
               disabled={analyzing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
               <IconRotate className="h-3.5 w-3.5 shrink-0" />
               <span>Pivoter 90°</span>
@@ -636,7 +648,7 @@ export default function PrescriptionPhotoPanel({
             <button
               type="button"
               onClick={() => setLightboxOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               <IconZoomIn className="h-3.5 w-3.5 shrink-0" />
               <span>Agrandir</span>
@@ -645,14 +657,14 @@ export default function PrescriptionPhotoPanel({
               type="button"
               onClick={() => void analyzePrescriptionImage(photo.dataUrl, photo.file)}
               disabled={analyzing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-3 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-50"
             >
               <span>Relire</span>
             </button>
             <button
               type="button"
               onClick={handleRemovePhoto}
-              className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+              className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
             >
               <IconTrash className="h-3.5 w-3.5 shrink-0" />
               <span>Retirer</span>
@@ -698,21 +710,27 @@ export default function PrescriptionPhotoPanel({
           type="button"
           onClick={() => setManualTextOpen((prev) => !prev)}
           aria-expanded={manualTextOpen}
-          className="text-xs font-semibold text-brand-700 transition hover:text-brand-800"
+          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-brand-700 transition hover:text-brand-800"
         >
           {manualTextOpen
-            ? "Masquer la saisie de texte"
-            : "Coller ou saisir le texte de l'ordonnance"}
+            ? "Masquer le texte lu / saisi"
+            : "Texte lu / saisi (modifier ou coller)"}
         </button>
 
         {manualTextOpen ? (
           <div className="mt-2 space-y-2">
+            <label
+              htmlFor="kene-prescription-manual-text"
+              className="block text-[11px] font-bold text-slate-700"
+            >
+              Texte lu / saisi
+            </label>
             <textarea
+              id="kene-prescription-manual-text"
               rows={3}
               value={manualText}
               onChange={(event) => setManualText(event.target.value)}
               placeholder="Ex. : Doliprane 500 mg, Clamoxyl 500, Coartem..."
-              aria-label="Texte de l'ordonnance"
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none"
             />
             {manualText.trim() ? (
@@ -861,10 +879,10 @@ export default function PrescriptionPhotoPanel({
           onClick={() => setLightboxOpen(false)}
           className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 p-4"
         >
-          <div className="flex items-center justify-between pb-3">
+          <div className="flex items-center justify-between gap-2 pb-3">
             <p className="text-xs font-semibold text-white/90">
-              Confidentialité : la photo reste sur votre appareil et n&apos;est
-              jamais enregistrée.
+              Confidentialité : aucune photo n&apos;est conservée ; l&apos;image
+              sert uniquement à lire vos médicaments puis est supprimée.
             </p>
             <button
               type="button"

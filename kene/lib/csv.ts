@@ -20,7 +20,39 @@ export const STOCK_CSV_TEMPLATE = [
   "Artéméther-Luméfantrine 20/120;Artéméther + Luméfantrine;Boîte de 6 comprimés;Paludisme;3500;12",
 ].join("\n");
 
-const MAX_CSV_ROWS = 200;
+export const MAX_CSV_ROWS = 1000;
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? "");
+  if (/[;"\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportStockToCsv(
+  rows: Array<{
+    name: string;
+    dci: string;
+    form: string;
+    category: string;
+    price: number;
+    quantity: number;
+  }>,
+): string {
+  const header = "nom;dci;forme;categorie;prix;quantite";
+  const lines = rows.map((row) =>
+    [
+      escapeCsvCell(row.name),
+      escapeCsvCell(row.dci),
+      escapeCsvCell(row.form),
+      escapeCsvCell(row.category),
+      escapeCsvCell(row.price),
+      escapeCsvCell(row.quantity),
+    ].join(";"),
+  );
+  return [header, ...lines].join("\n");
+}
 
 function normalizeHeader(value: string): string {
   return value

@@ -142,6 +142,14 @@ export async function POST(request: Request) {
 }
 
 async function login(request: Request, body: Record<string, unknown>) {
+  const ipLimit = rateLimit(clientKey(request, "login:ip"), 20, 15 * 60_000);
+  if (!ipLimit.allowed) {
+    return jsonError(
+      `Trop de tentatives. Réessayez dans ${ipLimit.retryAfter} secondes.`,
+      429,
+    );
+  }
+
   const parsed = parseZod(loginSchema, body);
   if (!parsed.success) {
     return jsonError("Email ou code d'accès incorrect.", 401);
@@ -236,41 +244,18 @@ async function register(request: Request, body: Record<string, unknown>) {
     return jsonError("Un compte existe déjà avec cet email.", 409);
   }
 
-  let establishmentId = existingEstablishmentId;
-  let estName = name;
-
-  if (establishmentId) {
-    if (type === "pharmacy") {
-      const pharmacy = await prisma.pharmacy.findUnique({
-        where: { id: establishmentId },
-      });
-      if (!pharmacy) return jsonError("Établissement introuvable.", 404);
-      estName = pharmacy.name;
-    } else {
-      const hospital = await prisma.hospital.findUnique({
-        where: { id: establishmentId },
-      });
-      if (!hospital) return jsonError("Établissement introuvable.", 404);
-      estName = hospital.name;
-    }
-
-    const claimed = await prisma.account.findFirst({
-      where: { establishmentId },
-    });
-    if (claimed) {
-      return jsonError(
-        "Cet établissement dispose déjà d'un compte professionnel.",
-        409,
-      );
-    }
-  } else {
-    if (!name || !quartier || !address || !phone) {
-      return jsonError(
-        "Complétez le nom, le quartier, l'adresse et le téléphone.",
-      );
-    }
-    establishmentId = randomUUID();
+  if (existingEstablishmentId) {
+    return jsonError("Veuillez créer la fiche de votre pharmacie.", 400);
   }
+
+  if (!name || !quartier || !address || !phone) {
+    return jsonError(
+      "Complétez le nom, le quartier, l'adresse et le téléphone.",
+    );
+  }
+
+  const establishmentId = randomUUID();
+  const estName = name;
 
   const now = new Date();
   const codeSalt = createSalt();
@@ -284,71 +269,55 @@ async function register(request: Request, body: Record<string, unknown>) {
       : "Responsable des urgences");
 
   const createdRow = await prisma.$transaction(async (tx) => {
-    if (!existingEstablishmentId) {
-      const coords = coordsForQuartier(quartier);
-      const distanceKm = haversineKm(ABIDJAN_CENTER, coords);
+    const coords = coordsForQuartier(quartier);
+    const distanceKm = haversineKm(ABIDJAN_CENTER, coords);
 
-      if (type === "pharmacy") {
-        const medicines = await tx.medicine.findMany();
-        await tx.pharmacy.create({
-          data: {
-            id: establishmentId,
-            name,
-            quartier,
-            address,
-            phone,
-            whatsapp: phone,
-            distanceKm,
-            latitude: coords.lat,
-            longitude: coords.lng,
-            openFrom: 8,
-            openTo: 20,
-            onDuty: false,
-            dutyNote: "",
-            verificationStatus: "verified",
-            licenseNumber:
-              licenseNumber ||
-              `CI-ONP-${now.getFullYear()}-${establishmentId.slice(0, 4).toUpperCase()}`,
-            verifiedAt: now,
-            updatedAt: now,
-          },
-        });
-        if (medicines.length > 0) {
-          await tx.stockItem.createMany({
-            data: medicines.map((medicine) => ({
-              pharmacyId: establishmentId,
-              medicineId: medicine.id,
-              price: medicine.basePrice,
-              quantity: 0,
-              updatedAt: now,
-            })),
-          });
-        }
-      } else {
-        await tx.hospital.create({
-          data: {
-            id: establishmentId,
-            name,
-            quartier,
-            address,
-            phone,
-            whatsapp: phone,
-            distanceKm,
-            latitude: coords.lat,
-            longitude: coords.lng,
-            updatedAt: now,
-            units: {
-              create: {
-                id: serviceId("Urgences adultes", []),
-                label: "Urgences adultes",
-                totalBeds: 10,
-                occupiedBeds: 0,
-                waitingMinutes: 15,
-              },
+    if (type === "pharmacy") {
+      await tx.pharmacy.create({
+        data: {
+          id: establishmentId,
+          name,
+          quartier,
+          address,
+          phone,
+          whatsapp: phone,
+          distanceKm,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          openFrom: 8,
+          openTo: 20,
+          onDuty: false,
+          dutyNote: "",
+          verificationStatus: "pending",
+          licenseNumber,
+          verifiedAt: null,
+          updatedAt: now,
+        },
+      });
+    } else {
+      await tx.hospital.create({
+        data: {
+          id: establishmentId,
+          name,
+          quartier,
+          address,
+          phone,
+          whatsapp: phone,
+          distanceKm,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          updatedAt: now,
+          units: {
+            create: {
+              id: serviceId("Urgences adultes", []),
+              label: "Urgences adultes",
+              totalBeds: 10,
+              occupiedBeds: 0,
+              waitingMinutes: 15,
             },
           },
-        });
-      }
+        },
+      });
     }
 
     return tx.account.create({
@@ -397,6 +366,14 @@ async function register(request: Request, body: Record<string, unknown>) {
 }
 
 async function recover(request: Request, body: Record<string, unknown>) {
+  const ipLimit = rateLimit(clientKey(request, "recover:ip"), 10, 15 * 60_000);
+  if (!ipLimit.allowed) {
+    return jsonError(
+      `Trop de tentatives. Réessayez dans ${ipLimit.retryAfter} secondes.`,
+      429,
+    );
+  }
+
   const rawEmail = text(body.email, 160).toLowerCase();
   const limit = rateLimit(
     clientKey(request, `recover:${rawEmail}`),

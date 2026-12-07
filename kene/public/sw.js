@@ -1,4 +1,4 @@
-const CACHE_NAME = "kene-v13";
+const CACHE_NAME = "kene-v14";
 const PRECACHE_URLS = [
   "/offline",
   "/manifest.webmanifest",
@@ -55,7 +55,17 @@ async function networkFirstApi(request) {
   try {
     const response = await fetch(request);
     if (response && response.ok && response.type === "basic") {
-      cache.put(request, response.clone()).catch(() => undefined);
+      const forCache = response.clone();
+      response
+        .clone()
+        .json()
+        .then((data) => {
+          if (data && !data.session) {
+            return cache.put(request, forCache);
+          }
+          return cache.delete(request);
+        })
+        .catch(() => undefined);
     }
     return response;
   } catch {
@@ -88,10 +98,23 @@ async function staleWhileRevalidate(request) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  if (request.method !== "GET") {
+    if (
+      request.method === "POST" &&
+      (url.pathname.startsWith("/api/auth") || url.pathname === "/api/actions")
+    ) {
+      event.waitUntil(
+        caches
+          .open(CACHE_NAME)
+          .then((cache) => cache.delete("/api/state"))
+          .catch(() => undefined),
+      );
+    }
+    return;
+  }
 
   if (url.pathname.startsWith("/api/auth") || url.pathname === "/api/health") {
     return;
