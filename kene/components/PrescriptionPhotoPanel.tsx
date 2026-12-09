@@ -1,20 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { matchMedicinesFromText } from "@/lib/engine";
 import type { AppState } from "@/lib/types";
 import {
   IconCamera,
-  IconCheck,
   IconClose,
-  IconImage,
-  IconPlus,
   IconRotate,
   IconShield,
   IconTrash,
   IconZoomIn,
 } from "./icons";
-import { cn } from "./ui";
 
 export interface PrescriptionPhotoData {
   dataUrl: string;
@@ -212,102 +208,44 @@ async function rotateDataUrl90Clockwise(
   return await canvasToJpegOutput(canvas);
 }
 
-async function captureVideoFrameToJpeg(
-  video: HTMLVideoElement,
-): Promise<{ dataUrl: string; file: File }> {
-  const videoW = video.videoWidth || 1280;
-  const videoH = video.videoHeight || 720;
-  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(videoW, videoH));
-  const targetW = Math.max(1, Math.round(videoW * scale));
-  const targetH = Math.max(1, Math.round(videoH * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = targetW;
-  canvas.height = targetH;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Contexte graphique indisponible.");
-  }
-  ctx.drawImage(video, 0, 0, targetW, targetH);
-  return await canvasToJpegOutput(canvas);
-}
-
 export default function PrescriptionPhotoPanel({
   medicinesState,
-  selectedMedicineIds,
   photo,
   autoOpenCameraTrigger = 0,
   onPhotoChange,
   onAddMedicines,
   onNotify,
 }: PrescriptionPhotoPanelProps) {
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const unmountedRef = useRef(false);
-  const cameraSessionRef = useRef(0);
   const analysisIdRef = useRef(0);
   const lastAutoTriggerRef = useRef(0);
 
-  const [cameraModalOpen, setCameraModalOpen] = useState(false);
-  const [facingMode, setFacingMode] = useState<"environment" | "user">(
-    "environment",
-  );
-  const [cameraStarting, setCameraStarting] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<
     "idle" | "matched" | "unreadable"
   >("idle");
   const [detectedCount, setDetectedCount] = useState(0);
-  const [manualTextOpen, setManualTextOpen] = useState(false);
-  const [manualText, setManualText] = useState("");
-
-  const recognizedText = photo?.recognizedText?.trim() ?? "";
-  useEffect(() => {
-    if (!recognizedText) return;
-    setManualText(recognizedText);
-  }, [recognizedText]);
-
-  const stopCameraStream = useCallback(() => {
-    const activeStream = streamRef.current;
-    if (activeStream) {
-      activeStream.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-  }, []);
 
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      cameraSessionRef.current += 1;
       analysisIdRef.current += 1;
-      stopCameraStream();
     };
-  }, [stopCameraStream]);
-
-  const closeCameraModal = useCallback(() => {
-    cameraSessionRef.current += 1;
-    stopCameraStream();
-    setCameraStarting(false);
-    setCameraModalOpen(false);
-  }, [stopCameraStream]);
+  }, []);
 
   useEffect(() => {
-    if (!lightboxOpen && !cameraModalOpen) return;
+    if (!lightboxOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (lightboxOpen) setLightboxOpen(false);
-      if (cameraModalOpen) closeCameraModal();
+      if (event.key === "Escape") {
+        setLightboxOpen(false);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [lightboxOpen, cameraModalOpen, closeCameraModal]);
+  }, [lightboxOpen]);
 
   const analyzePrescriptionImage = useCallback(
     async (imageDataUrl: string, file: File) => {
@@ -391,10 +329,6 @@ export default function PrescriptionPhotoPanel({
         recognizedText: extractedText,
       });
 
-      if (extractedText) {
-        setManualText(extractedText);
-      }
-
       const matches = extractedText
         ? matchMedicinesFromText(medicinesState, extractedText, 8)
         : [];
@@ -408,78 +342,10 @@ export default function PrescriptionPhotoPanel({
       } else {
         setOcrStatus("unreadable");
         setDetectedCount(0);
-        if (extractedText) {
-          setManualTextOpen(true);
-        }
       }
     },
     [medicinesState, onAddMedicines, onPhotoChange],
   );
-
-  const openLiveCamera = useCallback(
-    async (requestedFacing: "environment" | "user") => {
-      if (
-        typeof navigator === "undefined" ||
-        !navigator.mediaDevices?.getUserMedia
-      ) {
-        galleryInputRef.current?.click();
-        return;
-      }
-
-      const sessionId = ++cameraSessionRef.current;
-      stopCameraStream();
-      setFacingMode(requestedFacing);
-      setCameraModalOpen(true);
-      setCameraStarting(true);
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: requestedFacing } },
-          audio: false,
-        });
-
-        if (unmountedRef.current || cameraSessionRef.current !== sessionId) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => {
-            // La lecture automatique est déjà demandée via autoPlay
-          });
-        }
-        setCameraStarting(false);
-      } catch {
-        if (unmountedRef.current || cameraSessionRef.current !== sessionId) {
-          return;
-        }
-        stopCameraStream();
-        setCameraStarting(false);
-        setCameraModalOpen(false);
-        onNotify(
-          "Caméra indisponible : sélectionnez une photo depuis vos fichiers.",
-        );
-        galleryInputRef.current?.click();
-      }
-    },
-    [onNotify, stopCameraStream],
-  );
-
-  const triggerPhotoCapture = useCallback(() => {
-    const isCoarsePointer =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(pointer: coarse)").matches;
-
-    if (isCoarsePointer) {
-      cameraInputRef.current?.click();
-      return;
-    }
-
-    void openLiveCamera("environment");
-  }, [openLiveCamera]);
 
   useEffect(() => {
     if (
@@ -487,9 +353,9 @@ export default function PrescriptionPhotoPanel({
       autoOpenCameraTrigger > lastAutoTriggerRef.current
     ) {
       lastAutoTriggerRef.current = autoOpenCameraTrigger;
-      triggerPhotoCapture();
+      fileInputRef.current?.click();
     }
-  }, [autoOpenCameraTrigger, triggerPhotoCapture]);
+  }, [autoOpenCameraTrigger]);
 
   const handleFileSelected = async (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -517,27 +383,6 @@ export default function PrescriptionPhotoPanel({
     }
   };
 
-  const handleCaptureFromModal = async () => {
-    const video = videoRef.current;
-    if (!video || video.readyState < 2) {
-      onNotify("Patientez une seconde que la caméra soit prête.");
-      return;
-    }
-    try {
-      const captured = await captureVideoFrameToJpeg(video);
-      closeCameraModal();
-      const nextPhoto: PrescriptionPhotoData = {
-        dataUrl: captured.dataUrl,
-        file: captured.file,
-        recognizedText: "",
-      };
-      onPhotoChange(nextPhoto);
-      void analyzePrescriptionImage(captured.dataUrl, captured.file);
-    } catch {
-      onNotify("La capture photo a échoué, réessayez.");
-    }
-  };
-
   const handleRotatePhoto = async () => {
     if (!photo || analyzing) return;
     try {
@@ -561,23 +406,10 @@ export default function PrescriptionPhotoPanel({
     onPhotoChange(null);
   };
 
-  const manualMatches = useMemo(() => {
-    if (!manualText.trim()) return [];
-    return matchMedicinesFromText(medicinesState, manualText, 8);
-  }, [medicinesState, manualText]);
-
   return (
     <div className="rounded-2xl border border-brand-100 bg-brand-50/40 p-3.5">
       <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={(event) => void handleFileSelected(event)}
-        className="sr-only"
-      />
-      <input
-        ref={galleryInputRef}
+        ref={fileInputRef}
         type="file"
         accept="image/*"
         onChange={(event) => void handleFileSelected(event)}
@@ -595,24 +427,14 @@ export default function PrescriptionPhotoPanel({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={triggerPhotoCapture}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
-          >
-            <IconCamera className="h-4 w-4 shrink-0" />
-            <span>Prendre en photo</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => galleryInputRef.current?.click()}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-          >
-            <IconImage className="h-4 w-4 shrink-0 text-slate-500" />
-            <span>Choisir une image</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-800 active:scale-[0.98]"
+        >
+          <IconCamera className="h-4 w-4 shrink-0" />
+          <span>Ajouter une photo d&apos;ordonnance</span>
+        </button>
       </div>
 
       {photo ? (
@@ -692,170 +514,6 @@ export default function PrescriptionPhotoPanel({
               </p>
             </div>
           ) : null}
-        </div>
-      ) : null}
-
-      <div className="mt-2.5 border-t border-brand-100/80 pt-2.5">
-        <button
-          type="button"
-          onClick={() => setManualTextOpen((prev) => !prev)}
-          aria-expanded={manualTextOpen}
-          className="inline-flex min-h-[36px] items-center text-xs font-semibold text-brand-700 transition hover:text-brand-800"
-        >
-          {manualTextOpen ? "Masquer le texte" : "Saisir ou corriger le texte"}
-        </button>
-
-        {manualTextOpen ? (
-          <div className="mt-2 space-y-2">
-            <label
-              htmlFor="kene-prescription-manual-text"
-              className="block text-[11px] font-bold text-slate-700"
-            >
-              Texte lu / saisi
-            </label>
-            <textarea
-              id="kene-prescription-manual-text"
-              rows={3}
-              value={manualText}
-              onChange={(event) => setManualText(event.target.value)}
-              placeholder="Ex. : Doliprane 500 mg, Clamoxyl 500, Coartem..."
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none"
-            />
-            {manualText.trim() ? (
-              manualMatches.length > 0 ? (
-                <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-emerald-900">
-                      {manualMatches.length} médicament
-                      {manualMatches.length > 1 ? "s" : ""} reconnu
-                      {manualMatches.length > 1 ? "s" : ""} :
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAddMedicines(manualMatches.map((m) => m.id));
-                      }}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 text-[11px] font-bold text-white transition hover:bg-emerald-800"
-                    >
-                      <IconPlus className="h-3 w-3" />
-                      <span>Tout ajouter</span>
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {manualMatches.map((medicine) => {
-                      const alreadySelected = selectedMedicineIds.includes(
-                        medicine.id,
-                      );
-                      return (
-                        <button
-                          key={medicine.id}
-                          type="button"
-                          disabled={alreadySelected}
-                          onClick={() => onAddMedicines([medicine.id])}
-                          className={cn(
-                            "inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold transition",
-                            alreadySelected
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-white text-slate-800 ring-1 ring-emerald-200 hover:bg-emerald-100/60",
-                          )}
-                        >
-                          {alreadySelected ? (
-                            <IconCheck className="h-3 w-3" />
-                          ) : (
-                            <IconPlus className="h-3 w-3" />
-                          )}
-                          <span>{medicine.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-emerald-800">
-                    Vérifiez toujours les médicaments détectés avec votre
-                    ordonnance papier et votre pharmacien.
-                  </p>
-                </div>
-              ) : (
-                <p className="text-[11px] text-slate-500">
-                  Aucun médicament du catalogue identifié dans ce texte pour
-                  l&apos;instant.
-                </p>
-              )
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {cameraModalOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Prendre une photo de l'ordonnance"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
-        >
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-slate-900 text-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-              <p className="text-sm font-bold">
-                Photographier l&apos;ordonnance
-              </p>
-              <button
-                type="button"
-                onClick={closeCameraModal}
-                aria-label="Fermer la caméra"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white"
-              >
-                <IconClose className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="relative aspect-[4/3] w-full bg-black">
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="h-full w-full object-cover"
-              />
-              {/* Cadre viseur */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-6 rounded-2xl border-2 border-dashed border-brand-400/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]"
-              />
-              {cameraStarting ? (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs font-semibold text-white">
-                  Ouverture de la caméra…
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <button
-                type="button"
-                onClick={() =>
-                  void openLiveCamera(
-                    facingMode === "environment" ? "user" : "environment",
-                  )
-                }
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/20 px-3 text-xs font-semibold text-white transition hover:bg-white/10"
-              >
-                <IconRotate className="h-4 w-4" />
-                <span>
-                  {facingMode === "environment"
-                    ? "Caméra avant"
-                    : "Caméra arrière"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={cameraStarting}
-                onClick={() => void handleCaptureFromModal()}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white transition hover:bg-brand-500 disabled:opacity-50"
-              >
-                <IconCamera className="h-4 w-4" />
-                <span>Capturer la photo</span>
-              </button>
-            </div>
-          </div>
         </div>
       ) : null}
 

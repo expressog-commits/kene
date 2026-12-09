@@ -161,6 +161,10 @@ interface StoreValue {
     verificationStatus?: VerificationStatus;
   }) => Promise<ActionResult>;
   adminDeletePharmacy: (pharmacyId: string) => Promise<ActionResult>;
+  adminResetPassword: (
+    pharmacyId: string,
+    newPassword: string,
+  ) => Promise<ActionResult>;
   updateHospital: (hospitalId: string, patch: Partial<Hospital>) => void;
   updateUnit: (
     hospitalId: string,
@@ -906,6 +910,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [cancelDebouncePrefix, enqueueAction],
   );
 
+  const adminResetPassword = useCallback<StoreValue["adminResetPassword"]>(
+    async (pharmacyId, newPassword) => {
+      const res = await enqueueAction(
+        "adminResetPassword",
+        { pharmacyId, newPassword },
+        { silentError: true, applyImmediately: true },
+      );
+      return { ok: res.ok, error: res.error };
+    },
+    [enqueueAction],
+  );
+
   const updateHospital = useCallback<StoreValue["updateHospital"]>(
     (hospitalId, patch) => {
       const key = `hospital:${hospitalId}:${Object.keys(patch).sort().join(",")}`;
@@ -1052,13 +1068,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback<StoreValue["signUp"]>(
     async (input) => {
-      const { result, data } = await authRequest({
+      const { result } = await authRequest({
         action: "register",
         ...input,
       });
-      if (result.ok && data?.recoveryCode) {
-        setRecoveryCode(data.recoveryCode);
-      }
       return result;
     },
     [authRequest],
@@ -1105,9 +1118,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ok: false,
           error: response.error ?? "Récupération impossible.",
         };
-      }
-      if (response.data.newRecoveryCode) {
-        setRecoveryCode(response.data.newRecoveryCode);
       }
       return { ok: true };
     },
@@ -1172,6 +1182,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPharmacyVerification,
       adminCreatePharmacy,
       adminDeletePharmacy,
+      adminResetPassword,
       updateHospital,
       updateUnit,
       addUnit,
@@ -1219,6 +1230,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPharmacyVerification,
     adminCreatePharmacy,
     adminDeletePharmacy,
+    adminResetPassword,
     updateHospital,
     updateUnit,
     addUnit,

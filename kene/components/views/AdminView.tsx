@@ -53,9 +53,11 @@ export default function AdminView() {
   const {
     state,
     session,
+    claimedEstablishmentIds,
     setPharmacyVerification,
     adminCreatePharmacy,
     adminDeletePharmacy,
+    adminResetPassword,
     signOut,
     changeAccessCode,
     notify,
@@ -73,6 +75,12 @@ export default function AdminView() {
   const [query, setQuery] = useState("");
   const [busyPharmacyId, setBusyPharmacyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [resetPasswordId, setResetPasswordId] = useState<string | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(
+    null,
+  );
+  const [resetPasswordBusy, setResetPasswordBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -205,6 +213,40 @@ export default function AdminView() {
       return;
     }
     notify(`${pharmacyName} supprimée.`);
+  };
+
+  const handleResetPassword = async (
+    event: React.FormEvent<HTMLFormElement>,
+    pharmacyId: string,
+    pharmacyName: string,
+  ) => {
+    event.preventDefault();
+    if (resetPasswordBusy) return;
+
+    const trimmed = resetPasswordValue.trim();
+    if (trimmed.length < 6 || trimmed.length > 72) {
+      setResetPasswordError(
+        "Le mot de passe doit contenir entre 6 et 72 caractères.",
+      );
+      return;
+    }
+
+    setResetPasswordBusy(true);
+    setResetPasswordError(null);
+    const result = await adminResetPassword(pharmacyId, resetPasswordValue);
+    setResetPasswordBusy(false);
+
+    if (!result.ok) {
+      setResetPasswordError(
+        result.error ?? "Impossible de modifier le mot de passe.",
+      );
+      return;
+    }
+
+    setResetPasswordId(null);
+    setResetPasswordValue("");
+    setResetPasswordError(null);
+    notify("Mot de passe mis à jour pour " + pharmacyName + ".");
   };
 
   const resetCreateForm = () => {
@@ -676,121 +718,206 @@ export default function AdminView() {
                 inStock: 0,
               };
               const isBusy = busyPharmacyId === pharmacy.id;
+              const isClaimed = claimedEstablishmentIds.includes(pharmacy.id);
+              const isResetOpen = resetPasswordId === pharmacy.id;
 
               return (
-                <li
-                  key={pharmacy.id}
-                  className="flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-ink-900">
-                        {pharmacy.name}
+                <li key={pharmacy.id} className="py-4">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-ink-900">
+                          {pharmacy.name}
+                        </p>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        {pharmacy.onDuty ? (
+                          <Badge tone="blue">De garde 24 h/24</Badge>
+                        ) : null}
+                      </div>
+
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1">
+                          <IconMapPin className="h-3.5 w-3.5 shrink-0" />
+                          {pharmacy.quartier} · {pharmacy.address}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <IconPhone className="h-3.5 w-3.5 shrink-0" />
+                          {pharmacy.phone}
+                        </span>
                       </p>
-                      <Badge tone={meta.tone}>{meta.label}</Badge>
-                      {pharmacy.onDuty ? (
-                        <Badge tone="blue">De garde 24 h/24</Badge>
+
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                        <span className="font-mono font-medium text-ink-900">
+                          Agrément : {pharmacy.licenseNumber || "Non renseigné"}
+                        </span>
+                        <span>
+                          {stockCounts.total} référence
+                          {stockCounts.total > 1 ? "s" : ""} ({stockCounts.inStock}{" "}
+                          en stock)
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <IconClock className="h-3.5 w-3.5" />
+                          {pharmacy.updatedAt
+                            ? `maj ${timeAgo(pharmacy.updatedAt)}`
+                            : "—"}
+                        </span>
+                      </p>
+
+                      {pharmacy.onDuty && pharmacy.dutyNote ? (
+                        <p className="text-[11px] text-brand-700">
+                          Garde : {pharmacy.dutyNote}
+                        </p>
                       ) : null}
                     </div>
 
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1">
-                        <IconMapPin className="h-3.5 w-3.5 shrink-0" />
-                        {pharmacy.quartier} · {pharmacy.address}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <IconPhone className="h-3.5 w-3.5 shrink-0" />
-                        {pharmacy.phone}
-                      </span>
-                    </p>
-
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                      <span className="font-mono font-medium text-ink-900">
-                        Agrément : {pharmacy.licenseNumber || "Non renseigné"}
-                      </span>
-                      <span>
-                        {stockCounts.total} référence
-                        {stockCounts.total > 1 ? "s" : ""} ({stockCounts.inStock}{" "}
-                        en stock)
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <IconClock className="h-3.5 w-3.5" />
-                        {pharmacy.updatedAt
-                          ? `maj ${timeAgo(pharmacy.updatedAt)}`
-                          : "—"}
-                      </span>
-                    </p>
-
-                    {pharmacy.onDuty && pharmacy.dutyNote ? (
-                      <p className="text-[11px] text-brand-700">
-                        Garde : {pharmacy.dutyNote}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-                    <button
-                      type="button"
-                      disabled={
-                        isBusy || pharmacy.verificationStatus === "verified"
-                      }
-                      onClick={() =>
-                        handleVerification(
-                          pharmacy.id,
-                          pharmacy.name,
-                          "verified",
-                        )
-                      }
-                      className="btn-primary px-3 py-2 text-[11px]"
-                    >
-                      <IconCheck className="h-3.5 w-3.5" />
-                      Valider
-                    </button>
-                    <button
-                      type="button"
-                      disabled={
-                        isBusy || pharmacy.verificationStatus === "suspended"
-                      }
-                      onClick={() =>
-                        handleVerification(
-                          pharmacy.id,
-                          pharmacy.name,
-                          "suspended",
-                        )
-                      }
-                      className="btn border border-red-200 bg-white px-3 py-2 text-[11px] text-red-600 hover:bg-red-50"
-                    >
-                      Suspendre
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() =>
-                        void handleDelete(pharmacy.id, pharmacy.name)
-                      }
-                      className={cn(
-                        "btn px-3 py-2 text-[11px]",
-                        confirmDeleteId === pharmacy.id
-                          ? "bg-red-600 text-white hover:bg-red-700"
-                          : "border border-slate-200 bg-white text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700",
-                      )}
-                    >
-                      <IconTrash className="h-3.5 w-3.5" />
-                      {confirmDeleteId === pharmacy.id
-                        ? "Confirmer ?"
-                        : "Supprimer"}
-                    </button>
-                    {confirmDeleteId === pharmacy.id ? (
+                    <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                      <button
+                        type="button"
+                        disabled={
+                          isBusy || pharmacy.verificationStatus === "verified"
+                        }
+                        onClick={() =>
+                          handleVerification(
+                            pharmacy.id,
+                            pharmacy.name,
+                            "verified",
+                          )
+                        }
+                        className="btn-primary px-3 py-2 text-[11px]"
+                      >
+                        <IconCheck className="h-3.5 w-3.5" />
+                        Valider
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          isBusy || pharmacy.verificationStatus === "suspended"
+                        }
+                        onClick={() =>
+                          handleVerification(
+                            pharmacy.id,
+                            pharmacy.name,
+                            "suspended",
+                          )
+                        }
+                        className="btn border border-red-200 bg-white px-3 py-2 text-[11px] text-red-600 hover:bg-red-50"
+                      >
+                        Suspendre
+                      </button>
+                      {isClaimed ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          aria-expanded={isResetOpen}
+                          onClick={() => {
+                            if (isResetOpen) {
+                              setResetPasswordId(null);
+                              setResetPasswordValue("");
+                              setResetPasswordError(null);
+                            } else {
+                              setResetPasswordId(pharmacy.id);
+                              setResetPasswordValue("");
+                              setResetPasswordError(null);
+                              setConfirmDeleteId(null);
+                            }
+                          }}
+                          className="btn border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-700 hover:bg-slate-50"
+                        >
+                          <IconLock className="h-3.5 w-3.5" />
+                          Mot de passe
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="btn-secondary px-2.5 py-2 text-[11px]"
+                        onClick={() =>
+                          void handleDelete(pharmacy.id, pharmacy.name)
+                        }
+                        className={cn(
+                          "btn px-3 py-2 text-[11px]",
+                          confirmDeleteId === pharmacy.id
+                            ? "bg-red-600 text-white hover:bg-red-700"
+                            : "border border-slate-200 bg-white text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700",
+                        )}
                       >
-                        Annuler
+                        <IconTrash className="h-3.5 w-3.5" />
+                        {confirmDeleteId === pharmacy.id
+                          ? "Confirmer ?"
+                          : "Supprimer"}
                       </button>
-                    ) : null}
+                      {confirmDeleteId === pharmacy.id ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="btn-secondary px-2.5 py-2 text-[11px]"
+                        >
+                          Annuler
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
+
+                  {isClaimed && isResetOpen ? (
+                    <form
+                      onSubmit={(event) =>
+                        void handleResetPassword(
+                          event,
+                          pharmacy.id,
+                          pharmacy.name,
+                        )
+                      }
+                      className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                    >
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <input
+                          type="password"
+                          minLength={6}
+                          maxLength={72}
+                          autoComplete="new-password"
+                          aria-label={`Nouveau mot de passe pour ${pharmacy.name}`}
+                          placeholder="Nouveau mot de passe (6 caractères min.)"
+                          className="input flex-1 py-2 text-xs"
+                          value={resetPasswordValue}
+                          onChange={(event) => {
+                            setResetPasswordValue(event.target.value);
+                            setResetPasswordError(null);
+                          }}
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={resetPasswordBusy}
+                            className="btn-primary px-3 py-2 text-[11px]"
+                          >
+                            {resetPasswordBusy
+                              ? "Enregistrement…"
+                              : "Enregistrer"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={resetPasswordBusy}
+                            onClick={() => {
+                              setResetPasswordId(null);
+                              setResetPasswordValue("");
+                              setResetPasswordError(null);
+                            }}
+                            className="btn-secondary px-3 py-2 text-[11px]"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      </div>
+                      {resetPasswordError ? (
+                        <p
+                          role="alert"
+                          className="mt-2 text-xs font-medium text-red-700"
+                        >
+                          {resetPasswordError}
+                        </p>
+                      ) : null}
+                    </form>
+                  ) : null}
                 </li>
               );
             })}
@@ -847,7 +974,7 @@ export default function AdminView() {
         <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink-900 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-2">
             <IconLock className="h-4 w-4 text-brand-600" />
-            <span>Sécurité du compte administrateur / Changer le code</span>
+            <span>Changer mon mot de passe</span>
           </span>
           <span className="text-xs font-normal text-slate-500">
             <span className="group-open:hidden">Afficher</span>
@@ -856,32 +983,19 @@ export default function AdminView() {
         </summary>
 
         <div className="border-t border-slate-100 p-4 sm:p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-ink-900">
-                {session.managerName} · {session.role}
-              </p>
-              <p className="mt-0.5 break-all text-[11px] text-slate-500">
-                {session.email} · connecté {timeAgo(session.signedInAt)}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await signOut();
-                notify("Déconnecté de l'espace administration.");
-              }}
-              className="btn-secondary w-full whitespace-nowrap text-xs sm:w-auto"
-            >
-              <IconLogout className="h-4 w-4" />
-              Se déconnecter
-            </button>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-ink-900">
+              {session.managerName} · {session.role}
+            </p>
+            <p className="mt-0.5 break-all text-[11px] text-slate-500">
+              {session.email} · connecté {timeAgo(session.signedInAt)}
+            </p>
           </div>
 
           <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div>
               <label className="label" htmlFor="admin-current-code">
-                Code actuel
+                Mot de passe actuel
               </label>
               <input
                 id="admin-current-code"
@@ -898,7 +1012,7 @@ export default function AdminView() {
             </div>
             <div>
               <label className="label" htmlFor="admin-next-code">
-                Nouveau code (6 à 72 caractères)
+                Nouveau mot de passe (6 caractères min.)
               </label>
               <input
                 id="admin-next-code"
@@ -921,7 +1035,7 @@ export default function AdminView() {
                 const trimmedNext = nextCode.trim();
                 if (trimmedNext.length < 6 || trimmedNext.length > 72) {
                   setCodeError(
-                    "Le nouveau code doit contenir entre 6 et 72 caractères.",
+                    "Le nouveau mot de passe doit contenir entre 6 et 72 caractères.",
                   );
                   setCodeSaved(false);
                   return;
@@ -938,12 +1052,12 @@ export default function AdminView() {
                 setNextCode("");
                 setCodeError(null);
                 setCodeSaved(true);
-                notify("Code d'accès administrateur mis à jour.");
+                notify("Mot de passe administrateur mis à jour.");
               }}
               className="btn-primary w-full text-xs sm:w-auto"
             >
               <IconCheck className="h-4 w-4" />
-              {codeBusy ? "Enregistrement…" : "Changer le code"}
+              {codeBusy ? "Enregistrement…" : "Mettre à jour"}
             </button>
           </div>
 
@@ -960,7 +1074,7 @@ export default function AdminView() {
               role="status"
               className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-800"
             >
-              Code d&apos;accès enregistré. Utilisez-le à la prochaine connexion.
+              Mot de passe enregistré. Utilisez-le à la prochaine connexion.
             </p>
           ) : null}
 

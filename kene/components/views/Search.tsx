@@ -14,7 +14,6 @@ import {
   IconClock,
   IconClose,
   IconCrosshair,
-  IconList,
   IconMap,
   IconMapPin,
   IconMic,
@@ -429,6 +428,7 @@ export default function Search({
     recentSearches,
     addRecentSearch,
     preferredQuartier,
+    setPreferredQuartier,
     cachedAt,
     notify,
   } = useStore();
@@ -448,7 +448,6 @@ export default function Search({
   const [rxHydrated, setRxHydrated] = useState(false);
   const [prescriptionPhoto, setPrescriptionPhoto] =
     useState<PrescriptionPhotoData | null>(null);
-  const [cameraTrigger, setCameraTrigger] = useState(0);
   const [expandedPharmacyIds, setExpandedPharmacyIds] = useState<string[]>([]);
   const [hoveredPharmacyId, setHoveredPharmacyId] = useState<string | null>(null);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string | null>(null);
@@ -659,7 +658,6 @@ export default function Search({
     setSelectedPharmacyId(null);
   }, [mode]);
 
-  const [onlyOpen, setOnlyOpen] = useState(false);
   const [onlyDuty, setOnlyDuty] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [sortBy, setSortBy] = useState<"distance" | "price">("distance");
@@ -707,18 +705,17 @@ export default function Search({
   const filters: SearchFilters = useMemo(
     () => ({
       quartier,
-      onlyOpen,
+      onlyOpen: false,
       onlyDuty,
       onlyInStock: false,
       sort: sortBy,
     }),
-    [quartier, onlyOpen, onlyDuty, sortBy],
+    [quartier, onlyDuty, sortBy],
   );
 
   const hasActiveFilters =
     Boolean(userLocation) ||
     onlyDuty ||
-    onlyOpen ||
     onlyFavorites ||
     quartier !== "Tous" ||
     (mode === "single" && Boolean(query.trim()));
@@ -726,8 +723,8 @@ export default function Search({
   const resetAllFilters = () => {
     setQuery("");
     setQuartier("Tous");
+    setPreferredQuartier("Tous");
     setOnlyDuty(false);
-    setOnlyOpen(false);
     setOnlyFavorites(false);
     setSortBy("distance");
     setSelectedPharmacyId(null);
@@ -761,8 +758,6 @@ export default function Search({
     return visiblePharmacies
       .filter((pharmacy) => {
         if (quartier !== "Tous" && pharmacy.quartier !== quartier) return false;
-        const open = isOpen(pharmacy);
-        if (onlyOpen && !open) return false;
         if (onlyDuty && !pharmacy.onDuty) return false;
         if (onlyFavorites && !favoritePharmacyIds.includes(pharmacy.id)) return false;
         return true;
@@ -795,7 +790,6 @@ export default function Search({
   }, [
     visiblePharmacies,
     quartier,
-    onlyOpen,
     onlyDuty,
     onlyFavorites,
     favoritePharmacyIds,
@@ -1188,26 +1182,18 @@ export default function Search({
                 ) : null}
               </div>
 
-              <button
-                type="button"
-                onClick={onOpenAccount}
-                className="inline-flex h-9 max-w-[190px] shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-emerald-50"
-              >
-                {accountLabel ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
-                    />
-                    <span className="truncate">{accountLabel}</span>
-                  </>
-                ) : (
-                  <>
-                    <IconPharmacy className="h-3.5 w-3.5 shrink-0 text-brand-700" />
-                    <span>Pharmacien</span>
-                  </>
-                )}
-              </button>
+              {accountLabel ? (
+                <button
+                  type="button"
+                  onClick={onOpenAccount}
+                  className="inline-flex h-9 max-w-[190px] shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-emerald-50"
+                >
+                  <IconPharmacy className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+                  <span className="truncate">{accountLabel}</span>
+                </button>
+              ) : (
+                <span aria-hidden="true" className="h-11 w-11 shrink-0" />
+              )}
             </div>
 
             <div className="mt-2 text-center">
@@ -1273,18 +1259,6 @@ export default function Search({
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode("list");
-                      setCameraTrigger((value) => value + 1);
-                    }}
-                    aria-label="Prendre en photo une ordonnance"
-                    title="Scanner une ordonnance en photo"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition hover:bg-brand-100 active:scale-95 sm:h-11 sm:w-11"
-                  >
-                    <IconCamera className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleVoiceSearch}
                     aria-label="Rechercher à la voix"
                     aria-pressed={listening}
@@ -1344,18 +1318,6 @@ export default function Search({
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode("list");
-                      setCameraTrigger((value) => value + 1);
-                    }}
-                    aria-label="Prendre en photo une ordonnance"
-                    title="Scanner une ordonnance en photo"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition hover:bg-brand-100 active:scale-95 sm:h-11 sm:w-11"
-                  >
-                    <IconCamera className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleVoiceSearch}
                     aria-label="Rechercher à la voix"
                     aria-pressed={listening}
@@ -1382,7 +1344,11 @@ export default function Search({
                   <select
                     aria-label="Commune"
                     value={quartier}
-                    onChange={(event) => setQuartier(event.target.value)}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      setQuartier(val);
+                      setPreferredQuartier(val);
+                    }}
                     className="max-w-[180px] truncate bg-transparent py-1.5 text-[13px] font-semibold leading-snug text-slate-800 focus:outline-none"
                   >
                     {quartiers.map((item) => (
@@ -1397,7 +1363,6 @@ export default function Search({
                   <button
                     type="button"
                     onClick={() => {
-                      setCameraTrigger(0);
                       setMode("single");
                       requestAnimationFrame(() => inputRef.current?.focus());
                     }}
@@ -1410,12 +1375,12 @@ export default function Search({
             </div>
           </section>
 
-          {/* 3. White Rounded Sheet: 4-Action Quick Shortcuts */}
+          {/* 3. White Rounded Sheet: 3-Action Quick Shortcuts */}
           <section
             aria-label="Raccourcis rapides"
             className="-mt-4 rounded-t-[28px] bg-white px-4 pb-5 pt-8"
           >
-            <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+            <div className="grid grid-cols-3 gap-x-2 gap-y-3">
               <button
                 type="button"
                 onClick={() => setOnlyDuty((value) => !value)}
@@ -1471,11 +1436,9 @@ export default function Search({
                 type="button"
                 onClick={() => {
                   if (mode === "single") {
-                    setCameraTrigger(0);
                     setMode("list");
                     requestAnimationFrame(() => listInputRef.current?.focus());
                   } else {
-                    setCameraTrigger(0);
                     setMode("single");
                   }
                 }}
@@ -1488,7 +1451,7 @@ export default function Search({
                     mode === "list" && "ring-2 ring-brand-700 ring-offset-2",
                   )}
                 >
-                  <IconList className="h-6 w-6" />
+                  <IconCamera className="h-6 w-6" />
                   {totalRxCount > 0 ? (
                     <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-violet-700 px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-white">
                       {totalRxCount}
@@ -1497,25 +1460,6 @@ export default function Search({
                 </span>
                 <span className="text-xs font-bold leading-tight text-slate-800">
                   Ordonnance
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setOnlyOpen((value) => !value)}
-                aria-pressed={onlyOpen}
-                className="group flex min-w-0 flex-col items-center gap-1.5 text-center"
-              >
-                <span
-                  className={cn(
-                    "flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 transition group-active:scale-95",
-                    onlyOpen && "ring-2 ring-brand-700 ring-offset-2",
-                  )}
-                >
-                  <IconPharmacy className="h-6 w-6" />
-                </span>
-                <span className="text-xs font-bold leading-tight text-slate-800">
-                  Ouvertes
                 </span>
               </button>
             </div>
@@ -1597,7 +1541,6 @@ export default function Search({
                   medicinesState={state}
                   selectedMedicineIds={selectedMedicineIds}
                   photo={prescriptionPhoto}
-                  autoOpenCameraTrigger={cameraTrigger}
                   onPhotoChange={setPrescriptionPhoto}
                   onAddMedicines={addMedicinesBatch}
                   onNotify={notify}

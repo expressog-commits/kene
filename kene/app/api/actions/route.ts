@@ -5,7 +5,12 @@ import { CATEGORIES, normalize, serviceId, unitAvailable } from "@/lib/engine";
 import { FEATURES } from "@/lib/features";
 import { ABIDJAN_CENTER, coordsForQuartier, haversineKm } from "@/lib/geo";
 import { logActivity } from "@/lib/server/activity";
-import { clearSessionCookie, getAuth } from "@/lib/server/auth";
+import {
+  clearSessionCookie,
+  getAuth,
+  revokeAllSessions,
+} from "@/lib/server/auth";
+import { createSalt, hashAccessCode } from "@/lib/server/crypto";
 import {
   ensureSeeded,
   getClaimedEstablishmentIds,
@@ -20,6 +25,7 @@ import {
   jsonError,
   jsonOk,
   parseZod,
+  rawTrimmed,
   readJson,
   text,
 } from "@/lib/server/http";
@@ -88,6 +94,14 @@ const adminCreatePharmacySchema = z.object({
 
 const adminDeletePharmacySchema = z.object({
   pharmacyId: z.string().trim().min(1).max(60),
+});
+
+const adminResetPasswordSchema = z.object({
+  pharmacyId: z.string().trim().min(1).max(60),
+  newPassword: z
+    .string()
+    .min(6, "Le mot de passe doit contenir au moins 6 caractères.")
+    .max(72),
 });
 
 function sameOriginGuard(request: Request) {
@@ -173,6 +187,8 @@ export async function POST(request: Request) {
         return await adminCreatePharmacy(auth, body);
       case "adminDeletePharmacy":
         return await adminDeletePharmacy(auth, body);
+      case "adminResetPassword":
+        return await adminResetPassword(auth, body);
       case "updateHospital":
         return await updateHospital(auth, body);
       case "updateUnit":
@@ -881,6 +897,54 @@ async function adminDeletePharmacy(
   await logActivity(
     "admin",
     `${pharmacy.name} supprimée par l'administration.`,
+  );
+
+  return jsonOk({ state: await loadPublicState(auth) });
+}
+
+async function adminResetPassword(
+  auth: AuthContext,
+  body: Record<string, unknown>,
+) {
+  if (!auth || auth.account.type !== "admin") {
+    return jsonError("Action réservée à l'administrateur.", 403);
+  }
+
+  const parsed = parseZod(adminResetPasswordSchema, body);
+  if (!parsed.success) return jsonError(parsed.error);
+
+  const trimmed = rawTrimmed(parsed.data.newPassword);
+  if (trimmed.length < 6 || trimmed.length > 72) {
+    return jsonError(
+      "Le mot de passe doit contenir entre 6 et 72 caractères.",
+    );
+  }
+
+  const account = await prisma.account.findFirst({
+    where: {
+      type: "pharmacy",
+      establishmentId: parsed.data.pharmacyId,
+    },
+  });
+  if (!account) {
+    return jsonError(
+      "Aucun compte pharmacien n'est associé à cette officine.",
+      404,
+    );
+  }
+
+  const codeSalt = createSalt();
+  const codeHash = hashAccessCode(trimmed, codeSalt);
+
+  await prisma.account.update({
+    where: { id: account.id },
+    data: { codeSalt, codeHash },
+  });
+
+  await revokeAllSessions(account.id);
+  await logActivity(
+    "admin",
+    "Mot de passe pharmacien réinitialisé par l'administration.",
   );
 
   return jsonOk({ state: await loadPublicState(auth) });

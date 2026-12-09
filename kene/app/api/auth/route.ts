@@ -152,7 +152,7 @@ async function login(request: Request, body: Record<string, unknown>) {
 
   const parsed = parseZod(loginSchema, body);
   if (!parsed.success) {
-    return jsonError("Email ou code d'accès incorrect.", 401);
+    return jsonError("Email ou mot de passe incorrect.", 401);
   }
 
   const email = text(parsed.data.email, 160).toLowerCase();
@@ -167,12 +167,12 @@ async function login(request: Request, body: Record<string, unknown>) {
   }
 
   if (!isValidEmail(email) || !code || code.length > 72) {
-    return jsonError("Email ou code d'accès incorrect.", 401);
+    return jsonError("Email ou mot de passe incorrect.", 401);
   }
 
   const row = await prisma.account.findUnique({ where: { email } });
   if (!row || !verifyAccessCode(code, row.codeSalt, row.codeHash)) {
-    return jsonError("Email ou code d'accès incorrect.", 401);
+    return jsonError("Email ou mot de passe incorrect.", 401);
   }
 
   if (row.type === "hospital" && !FEATURES.hospitals) {
@@ -235,7 +235,9 @@ async function register(request: Request, body: Record<string, unknown>) {
 
   if (!isValidEmail(email)) return jsonError("Adresse email invalide.");
   if (code.length < 6 || code.length > 72) {
-    return jsonError("Le code d'accès doit contenir entre 6 et 72 caractères.");
+    return jsonError(
+      "Le mot de passe doit contenir entre 6 et 72 caractères.",
+    );
   }
   if (!managerName) return jsonError("Indiquez le nom du responsable.");
 
@@ -401,7 +403,7 @@ async function recover(request: Request, body: Record<string, unknown>) {
   }
   if (newCode.length < 6 || newCode.length > 72) {
     return jsonError(
-      "Le nouveau code d'accès doit contenir entre 6 et 72 caractères.",
+      "Le nouveau mot de passe doit contenir entre 6 et 72 caractères.",
     );
   }
 
@@ -499,21 +501,25 @@ async function changeCode(
   const current = rawTrimmed(parsed.data.current);
   const next = rawTrimmed(parsed.data.next);
   if (next.length < 6 || next.length > 72) {
-    return jsonError("Le nouveau code doit contenir entre 6 et 72 caractères.");
+    return jsonError(
+      "Le nouveau mot de passe doit contenir entre 6 et 72 caractères.",
+    );
   }
 
   const auth = await getAuth();
-  if (!auth) return jsonError("Connectez-vous pour modifier le code.", 401);
+  if (!auth) {
+    return jsonError("Connectez-vous pour modifier le mot de passe.", 401);
+  }
 
   if (
     !current ||
     current.length > 72 ||
     !verifyAccessCode(current, auth.account.codeSalt, auth.account.codeHash)
   ) {
-    return jsonError("Code d'accès actuel incorrect.", 401);
+    return jsonError("Mot de passe actuel incorrect.", 401);
   }
   if (current === next) {
-    return jsonError("Le nouveau code est identique à l'actuel.");
+    return jsonError("Le nouveau mot de passe est identique à l'actuel.");
   }
 
   const salt = createSalt();
@@ -528,7 +534,7 @@ async function changeCode(
   await revokeOtherSessions(auth.account.id);
   await logActivity(
     "system",
-    `Code d'accès modifié pour ${auth.account.email}.`,
+    `Mot de passe modifié pour ${auth.account.email}.`,
   );
 
   return jsonOk(

@@ -6,12 +6,9 @@ import { cn } from "../ui";
 import {
   IconArrowLeft,
   IconArrowRight,
-  IconHospital,
   IconLock,
   IconLogo,
   IconLogout,
-  IconPharmacy,
-  IconShield,
 } from "../icons";
 import { FEATURES } from "@/lib/features";
 import { COMMUNE_COORDS } from "@/lib/geo";
@@ -19,7 +16,7 @@ import type { ProfessionalType } from "@/lib/types";
 
 const ABIDJAN_COMMUNES = Object.keys(COMMUNE_COORDS);
 
-type Mode = "login" | "signup" | "recover";
+type Mode = "login" | "signup";
 type EstablishmentType = "pharmacy" | "hospital" | "admin";
 
 function normalizeType(value: ProfessionalType): EstablishmentType {
@@ -48,7 +45,6 @@ export default function ProfessionalAuth({
     signIn,
     signUp,
     signOut,
-    recoverAccessCode,
     notify,
   } = useStore();
 
@@ -61,9 +57,6 @@ export default function ProfessionalAuth({
   const [busy, setBusy] = useState(false);
   const [showLoginCode, setShowLoginCode] = useState(false);
   const [showSignupCode, setShowSignupCode] = useState(false);
-  const [recoverEmail, setRecoverEmail] = useState("");
-  const [recoverSecret, setRecoverSecret] = useState("");
-  const [recoverNew, setRecoverNew] = useState("");
 
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -86,15 +79,6 @@ export default function ProfessionalAuth({
     setError(null);
   }, [defaultType]);
 
-  const allowedTypes: EstablishmentType[] =
-    mode === "signup"
-      ? FEATURES.hospitals
-        ? ["pharmacy", "hospital"]
-        : ["pharmacy"]
-      : FEATURES.hospitals
-        ? ["pharmacy", "hospital", "admin"]
-        : ["pharmacy", "admin"];
-
   const visibleDemoAccounts = FEATURES.showDemoAccounts
     ? demoAccounts.filter(
         (account) =>
@@ -102,15 +86,6 @@ export default function ProfessionalAuth({
           (FEATURES.hospitals || account.type !== "hospital"),
       )
     : [];
-
-  const switchType = (next: EstablishmentType) => {
-    const resolved = normalizeType(next);
-    setType(resolved);
-    if (resolved === "admin" && mode === "signup") {
-      setMode("login");
-    }
-    setError(null);
-  };
 
   if (session) {
     const establishment =
@@ -190,9 +165,6 @@ export default function ProfessionalAuth({
     }
     setError(null);
     notify("Connexion réussie.");
-    if (type !== normalizeType(defaultType)) {
-      onOpenOther(type);
-    }
   };
 
   const submitSignup = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -231,29 +203,6 @@ export default function ProfessionalAuth({
     }
   };
 
-  const submitRecover = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    const result = await recoverAccessCode(
-      recoverEmail,
-      recoverSecret,
-      recoverNew,
-    );
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.error ?? "Récupération impossible.");
-      return;
-    }
-    setError(null);
-    setEmail(recoverEmail);
-    setCode("");
-    setRecoverSecret("");
-    setRecoverNew("");
-    setMode("login");
-    notify("Code réinitialisé — connectez-vous avec votre nouveau code.");
-  };
-
   return (
     <div className="flex min-h-screen flex-col bg-[#0A0A0A] text-white">
       <header className="flex items-center justify-between px-5 py-4 sm:px-8">
@@ -267,7 +216,7 @@ export default function ProfessionalAuth({
           <span>Pharmacies</span>
         </button>
 
-        {type !== "admin" ? (
+        {defaultType !== "admin" ? (
           <button
             type="button"
             onClick={() => {
@@ -278,11 +227,7 @@ export default function ProfessionalAuth({
           >
             {mode === "signup" ? "Se connecter" : "S'inscrire"}
           </button>
-        ) : (
-          <span className="text-xs font-medium text-neutral-400">
-            Administration
-          </span>
-        )}
+        ) : null}
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center px-5 py-8">
@@ -295,60 +240,13 @@ export default function ProfessionalAuth({
           <h1 className="text-center font-display text-[28px] font-bold tracking-tight text-white">
             {mode === "login"
               ? "Connectez-vous à Kéné"
-              : mode === "signup"
-                ? "Inscrivez votre pharmacie"
-                : "Réinitialiser votre code"}
+              : "Inscrivez votre pharmacie"}
           </h1>
           <p className="mt-2 text-center text-sm text-neutral-400">
             {mode === "login"
-              ? type === "admin"
-                ? "Espace administration et modération Kéné"
-                : type === "hospital"
-                  ? "Espace urgences hospitalières"
-                  : "Espace pharmacie vérifiée"
-              : mode === "signup"
-                ? "Créez votre officine — validation par l'administration Kéné avant publication"
-                : "Utilisez votre code de secours reçu à l'inscription"}
+              ? "Espace professionnel"
+              : "Créez votre officine — validation par l'administration Kéné avant publication"}
           </p>
-
-          {allowedTypes.length > 1 && mode !== "recover" ? (
-            <div
-              className={cn(
-                "mt-6 grid gap-2",
-                allowedTypes.length === 3 ? "grid-cols-3" : "grid-cols-2",
-              )}
-            >
-              {allowedTypes.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => switchType(item)}
-                  aria-pressed={type === item}
-                  className={cn(
-                    "flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition",
-                    type === item
-                      ? "border-white bg-white text-black"
-                      : "border-white/15 bg-[#111111] text-neutral-300 hover:bg-white/[0.06]",
-                  )}
-                >
-                  {item === "pharmacy" ? (
-                    <IconPharmacy className="h-4 w-4" />
-                  ) : item === "hospital" ? (
-                    <IconHospital className="h-4 w-4" />
-                  ) : (
-                    <IconShield className="h-4 w-4" />
-                  )}
-                  <span>
-                    {item === "pharmacy"
-                      ? "Pharmacien"
-                      : item === "hospital"
-                        ? "Hôpital"
-                        : "Admin"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : null}
 
           {mode === "login" ? (
             <div className="mt-7">
@@ -372,13 +270,13 @@ export default function ProfessionalAuth({
                 </div>
                 <div className="relative">
                   <label className="sr-only" htmlFor="pro-code">
-                    Mot de passe / code d&apos;accès
+                    Mot de passe
                   </label>
                   <input
                     id="pro-code"
                     type={showLoginCode ? "text" : "password"}
                     autoComplete="current-password"
-                    placeholder="Mot de passe / code d'accès"
+                    placeholder="Mot de passe"
                     className={cn(DARK_INPUT, "pr-20")}
                     value={code}
                     onChange={(event) => {
@@ -414,20 +312,8 @@ export default function ProfessionalAuth({
                 </button>
               </form>
 
-              <div className="mt-4 space-y-2 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("recover");
-                    setRecoverEmail(email);
-                    setError(null);
-                  }}
-                  className="inline-flex min-h-[36px] items-center justify-center text-sm font-medium text-neutral-400 transition hover:text-white hover:underline"
-                >
-                  Code oublié ? Utiliser mon code de secours
-                </button>
-
-                {FEATURES.showDemoAccounts && visibleDemoAccounts.length > 0 ? (
+              {FEATURES.showDemoAccounts && visibleDemoAccounts.length > 0 ? (
+                <div className="mt-4 text-center">
                   <button
                     type="button"
                     onClick={() => setShowAccounts((value) => !value)}
@@ -439,8 +325,8 @@ export default function ProfessionalAuth({
                       ? "Masquer les comptes de démo"
                       : "Afficher les comptes de démo"}
                   </button>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
 
               {FEATURES.showDemoAccounts && showAccounts ? (
                 <div
@@ -495,37 +381,39 @@ export default function ProfessionalAuth({
                 </div>
               ) : null}
 
-              {type === "pharmacy" ? (
-                <p className="mt-7 text-center text-sm text-neutral-400">
-                  Pas encore inscrit ?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("signup");
-                      setError(null);
-                    }}
-                    className="font-semibold text-sky-400 hover:underline"
-                  >
-                    Inscrire ma pharmacie
-                  </button>
-                </p>
-              ) : type === "hospital" ? (
-                <p className="mt-7 text-center text-sm text-neutral-400">
-                  Vous n&apos;avez pas de compte ?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("signup");
-                      setError(null);
-                    }}
-                    className="font-semibold text-sky-400 hover:underline"
-                  >
-                    Inscrivez-vous
-                  </button>
-                </p>
+              {defaultType !== "admin" ? (
+                type === "hospital" ? (
+                  <p className="mt-7 text-center text-sm text-neutral-400">
+                    Vous n&apos;avez pas de compte ?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("signup");
+                        setError(null);
+                      }}
+                      className="font-semibold text-sky-400 hover:underline"
+                    >
+                      Inscrivez-vous
+                    </button>
+                  </p>
+                ) : (
+                  <p className="mt-7 text-center text-sm text-neutral-400">
+                    Pas encore inscrit ?{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("signup");
+                        setError(null);
+                      }}
+                      className="font-semibold text-sky-400 hover:underline"
+                    >
+                      Inscrire ma pharmacie
+                    </button>
+                  </p>
+                )
               ) : null}
             </div>
-          ) : mode === "signup" ? (
+          ) : (
             <div className="mt-7">
               <form onSubmit={submitSignup} className="space-y-4">
                 <div className="grid gap-3.5 sm:grid-cols-2">
@@ -651,7 +539,7 @@ export default function ProfessionalAuth({
                   </div>
                   <div>
                     <label className={DARK_LABEL} htmlFor="signup-code">
-                      Code d&apos;accès (6 caractères min.)
+                      Mot de passe (6 caractères min.)
                     </label>
                     <div className="relative">
                       <input
@@ -716,91 +604,6 @@ export default function ProfessionalAuth({
                   Se connecter
                 </button>
               </p>
-            </div>
-          ) : (
-            <div className="mt-7">
-              <form onSubmit={submitRecover} className="space-y-3.5">
-                <div>
-                  <label className={DARK_LABEL} htmlFor="recover-email">
-                    Email professionnel
-                  </label>
-                  <input
-                    id="recover-email"
-                    type="email"
-                    autoComplete="username"
-                    className={DARK_INPUT}
-                    placeholder="contact@monofficine.ci"
-                    value={recoverEmail}
-                    onChange={(event) => {
-                      setRecoverEmail(event.target.value);
-                      setError(null);
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className={DARK_LABEL} htmlFor="recover-secret">
-                    Code de secours
-                  </label>
-                  <input
-                    id="recover-secret"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    className={cn(DARK_INPUT, "font-mono tracking-wide")}
-                    placeholder="KNR-XXXX-XXXX"
-                    value={recoverSecret}
-                    onChange={(event) => {
-                      setRecoverSecret(event.target.value.toUpperCase());
-                      setError(null);
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className={DARK_LABEL} htmlFor="recover-new">
-                    Nouveau mot de passe (6 à 72 caractères)
-                  </label>
-                  <input
-                    id="recover-new"
-                    type="password"
-                    autoComplete="new-password"
-                    className={DARK_INPUT}
-                    placeholder="••••••••"
-                    value={recoverNew}
-                    onChange={(event) => {
-                      setRecoverNew(event.target.value);
-                      setError(null);
-                    }}
-                  />
-                </div>
-
-                {error ? (
-                  <p
-                    role="alert"
-                    className="rounded-lg border border-rose-500/40 bg-rose-950/60 px-3.5 py-2.5 text-sm font-medium text-rose-200"
-                  >
-                    {error}
-                  </p>
-                ) : null}
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-white text-[15px] font-semibold text-black transition hover:bg-neutral-200 disabled:opacity-50"
-                >
-                  {busy ? "Vérification…" : "Réinitialiser le code"}
-                </button>
-              </form>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setError(null);
-                }}
-                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center text-sm font-medium text-neutral-300 transition hover:text-white"
-              >
-                ← Retour à la connexion
-              </button>
             </div>
           )}
         </div>

@@ -92,14 +92,11 @@ function AdminShell({
 export default function Workspace() {
   const {
     session,
-    recoveryCode,
-    dismissRecoveryCode,
     saving,
     isOffline,
     canInstallPwa,
     installPwa,
     toast,
-    notify,
   } = useStore();
 
   const [space, setSpace] = useState<SpaceKey>("home");
@@ -197,7 +194,7 @@ export default function Workspace() {
             onOpenAccount={() => selectSpace("account")}
             accountLabel={
               session?.type === "admin"
-                ? "Admin"
+                ? "Mon espace"
                 : session?.type === "pharmacy"
                   ? session.establishmentName
                   : null
@@ -332,54 +329,11 @@ export default function Workspace() {
         ) : null}
       </div>
 
-      {recoveryCode ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex justify-center px-5">
-          <div className="pointer-events-auto w-full max-w-md animate-fade-up rounded-2xl border border-brand-200 bg-white p-5 shadow-lift">
-            <p className="text-sm font-bold text-brand-800">
-              Code de secours — à conserver
-            </p>
-            <p
-              aria-live="polite"
-              className="mt-1.5 font-mono text-lg font-bold tracking-wide text-slate-900"
-            >
-              {recoveryCode}
-            </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Il réinitialise votre code d&apos;accès. Il n&apos;est affiché qu&apos;une
-              fois et chaque utilisation le remplace.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(recoveryCode)
-                    .then(() => notify("Code de secours copié."))
-                    .catch(() => notify("Copie impossible — notez le code."));
-                }}
-                className="btn-secondary"
-              >
-                Copier
-              </button>
-              <button
-                type="button"
-                onClick={dismissRecoveryCode}
-                className="btn-primary"
-              >
-                J&apos;ai sauvegardé le code
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {toast ? (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-1/2 z-[70] w-[calc(100%-2.5rem)] max-w-sm -translate-x-1/2 animate-fade-up rounded-2xl bg-slate-900/95 px-4 py-3 text-center text-sm font-medium text-white shadow-float backdrop-blur ${
-            recoveryCode ? "top-6" : "bottom-6"
-          }`}
+          className="fixed bottom-6 left-1/2 z-[70] w-[calc(100%-2.5rem)] max-w-sm -translate-x-1/2 animate-fade-up rounded-2xl bg-slate-900/95 px-4 py-3 text-center text-sm font-medium text-white shadow-float backdrop-blur"
         >
           {toast}
         </div>
