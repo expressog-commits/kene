@@ -14,7 +14,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_PUBLIC_ENABLE_HOSPITALS=false
 ENV NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS=false
 ENV KENE_ALLOW_DEMO_RESET=false
-RUN ./node_modules/.bin/prisma generate && npm run build
+RUN ./node_modules/.bin/prisma generate && npm run build && rm -rf .bla-hardened .bla-backup* .next/.bla-hardened .next/static/.bla-*
 RUN node -e "const fs=require('fs'); const p=fs.readFileSync('.next/server/app/page.js','utf8'); if (!p || p.length < 200) { console.error('ERROR: root / did NOT compile!', p.slice(0,1200)); process.exit(1); }"
 
 FROM base AS runner

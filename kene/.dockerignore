@@ -10,3 +10,5 @@ prisma/*.db-wal
 data
 .git
 *.tsbuildinfo
+.bla-hardened
+.bla-backup*

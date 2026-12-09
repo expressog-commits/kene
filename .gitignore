@@ -11,3 +11,5 @@ kene-mobile/android/build/
 kene-mobile/android/app/build/
 kene-mobile/android/local.properties
 *.apk
+.bla-hardened/
+.bla-backup*/

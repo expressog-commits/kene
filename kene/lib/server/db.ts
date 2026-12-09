@@ -202,7 +202,10 @@ async function ensureAdminAccount(): Promise<void> {
   const email = (process.env.KENE_ADMIN_EMAIL || "admin@kene.ci")
     .trim()
     .toLowerCase();
-  const code = process.env.KENE_ADMIN_CODE?.trim() || "KENE-ADMIN-2026";
+  const code = process.env.KENE_ADMIN_CODE?.trim() || "";
+  if (!email || code.length < 6) {
+    return;
+  }
   const recoveryCode =
     process.env.KENE_ADMIN_RECOVERY_CODE?.trim() || createRecoveryCode();
   const codeSalt = createSalt();
@@ -491,6 +494,8 @@ export async function getClaimedEstablishmentIds(): Promise<string[]> {
 export function getVisibleDemoAccounts(): DemoAccount[] {
   if (!FEATURES.showDemoAccounts) return [];
   return DEMO_ACCOUNTS.filter(
-    (account) => FEATURES.hospitals || account.type !== "hospital",
+    (account) =>
+      account.type !== "admin" &&
+      (FEATURES.hospitals || account.type !== "hospital"),
   );
 }

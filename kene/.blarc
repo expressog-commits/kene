@@ -1,0 +1,22 @@
+{
+  "$schema": "https://bla.tools/schemas/bla.config.v1.json",
+  "input": "./.next",
+  "intensity": "balanced",
+  "emitManifest": false,
+  "llmDirectives": false,
+  "honeySourceMaps": false,
+  "exclude": [
+    "server",
+    "types",
+    "cache",
+    "d0deef33*",
+    "framework-*",
+    "polyfills-*",
+    "fd9d1056-*"
+  ],
+  "minDefenseScore": 90,
+  "weaveDecoys": false,
+  "selfSeal": false,
+  "sidecarEntangle": false,
+  "seed": "bla-f209d08efd0bfa7dd650d25bf948847e"
+}

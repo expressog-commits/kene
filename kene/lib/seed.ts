@@ -689,17 +689,6 @@ function buildHospitals(now: number): Hospital[] {
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
   {
-    id: "acc_admin",
-    type: "admin",
-    establishmentId: "",
-    email: "admin@kene.ci",
-    accessCode: "ADMIN-2026",
-    recoveryCode: "KNR-5A9E-4MTP",
-    managerName: "Équipe Kéné",
-    role: "Administrateur plateforme",
-    createdAt: "2026-01-05T09:00:00.000Z",
-  },
-  {
     id: "acc_ph_rondpoint",
     type: "pharmacy",
     establishmentId: "ph_rondpoint",
