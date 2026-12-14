@@ -9,6 +9,7 @@ import {
   IconClock,
   IconCrosshair,
   IconDownload,
+  IconLock,
   IconLogout,
   IconMinus,
   IconPlus,
@@ -48,7 +49,8 @@ function Field({ id, label, children }: { id: string; label: string; children: R
 export default function PharmacyView() {
   const {
     state, session, updatePharmacy, updateStock, addStockMedicine,
-    bulkImportStock, removeStockItem, publishStock, toggleDuty, signOut, notify,
+    bulkImportStock, removeStockItem, publishStock, toggleDuty,
+    changeAccessCode, signOut, notify,
   } = useStore();
 
   const pharmacyId = session?.type === "pharmacy" ? session.establishmentId : "";
@@ -69,6 +71,12 @@ export default function PharmacyView() {
   const [coordsError, setCoordsError] = useState<string | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [manualGpsOpen, setManualGpsOpen] = useState(false);
+
+  const [currentPwd, setCurrentPwd] = useState("");
+  const [nextPwd, setNextPwd] = useState("");
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSaved, setPwdSaved] = useState(false);
+  const [pwdBusy, setPwdBusy] = useState(false);
 
   const [csvText, setCsvText] = useState("");
   const [importBusy, setImportBusy] = useState(false);
@@ -311,6 +319,41 @@ export default function PharmacyView() {
     setCustomMed({ name: "", dci: "", form: "", category: String(CATEGORIES[0]) });
     setAddPrice("1500");
     setAddQuantity("10");
+  };
+
+  const handleChangePassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pwdBusy) return;
+    if (!currentPwd.trim()) {
+      setPwdError("Saisissez votre mot de passe actuel.");
+      setPwdSaved(false);
+      return;
+    }
+    const trimmedNext = nextPwd.trim();
+    if (trimmedNext.length < 6 || trimmedNext.length > 72) {
+      setPwdError("Le nouveau mot de passe doit contenir entre 6 et 72 caractères.");
+      setPwdSaved(false);
+      return;
+    }
+    if (currentPwd.trim() === trimmedNext) {
+      setPwdError("Le nouveau mot de passe est identique à l'actuel.");
+      setPwdSaved(false);
+      return;
+    }
+    setPwdBusy(true);
+    setPwdError(null);
+    setPwdSaved(false);
+    const result = await changeAccessCode(currentPwd, nextPwd);
+    setPwdBusy(false);
+    if (!result.ok) {
+      setPwdError(result.error ?? "Impossible de modifier le mot de passe.");
+      return;
+    }
+    setCurrentPwd("");
+    setNextPwd("");
+    setPwdError(null);
+    setPwdSaved(true);
+    notify("Mot de passe mis à jour.");
   };
 
   return (
@@ -891,6 +934,64 @@ export default function PharmacyView() {
               <div className="p-4 sm:p-5"><p role="alert" className={ERR_BOX}>{nameError ?? hoursError ?? coordsError}</p></div>
             ) : null}
           </div>
+
+          <details className={cn(CARD, "group overflow-hidden")}>
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2.5">
+                <IconLock className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Changer mon mot de passe</span>
+              </span>
+              <span className="text-xs font-normal text-slate-500 group-open:hidden">Afficher</span>
+              <span className="hidden text-xs font-normal text-slate-500 group-open:inline">Masquer</span>
+            </summary>
+
+            <form onSubmit={handleChangePassword} className="space-y-3.5 border-t border-slate-100 p-4 sm:p-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field id="pharmacy-current-password" label="Mot de passe actuel">
+                  <input
+                    id="pharmacy-current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    className="input h-12 text-[15px]"
+                    value={currentPwd}
+                    onChange={(e) => {
+                      setCurrentPwd(e.target.value);
+                      setPwdError(null);
+                      setPwdSaved(false);
+                    }}
+                  />
+                </Field>
+                <Field id="pharmacy-next-password" label="Nouveau mot de passe (6 caractères min.)">
+                  <input
+                    id="pharmacy-next-password"
+                    type="password"
+                    minLength={6}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    className="input h-12 text-[15px]"
+                    value={nextPwd}
+                    onChange={(e) => {
+                      setNextPwd(e.target.value);
+                      setPwdError(null);
+                      setPwdSaved(false);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              {pwdError ? <p role="alert" className={ERR_BOX}>{pwdError}</p> : null}
+              {pwdSaved ? (
+                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
+                  Mot de passe enregistré. Utilisez-le à la prochaine connexion.
+                </p>
+              ) : null}
+
+              <button type="submit" disabled={pwdBusy} className="btn-primary h-11 rounded-xl px-4 text-sm">
+                <IconCheck className="h-4 w-4" />
+                {pwdBusy ? "Enregistrement…" : "Mettre à jour"}
+              </button>
+            </form>
+          </details>
 
           <button type="button" onClick={() => { void signOut(); notify("Déconnecté de l'espace pharmacie."); }} className={cn(CARD, "flex h-12 w-full items-center justify-center gap-2 border border-rose-200 px-5 text-[15px] font-semibold text-rose-700 ring-0 transition hover:bg-rose-50")}>
             <IconLogout className="h-4 w-4" />

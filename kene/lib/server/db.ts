@@ -387,11 +387,13 @@ export async function loadPublicState(
           })
         : Promise.resolve([]),
       prisma.appSetting.findUnique({ where: { id: "default" } }),
-      prisma.activityLog.findMany({
-        where: FEATURES.hospitals ? undefined : { kind: { not: "beds" } },
-        orderBy: { at: "desc" },
-        take: 40,
-      }),
+      auth?.account.type === "admin"
+        ? prisma.activityLog.findMany({
+            where: FEATURES.hospitals ? undefined : { kind: { not: "beds" } },
+            orderBy: { at: "desc" },
+            take: 40,
+          })
+        : Promise.resolve([]),
     ]);
 
   const pharmacies: Pharmacy[] = pharmaciesRaw.map((pharmacy) => ({

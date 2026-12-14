@@ -52,9 +52,29 @@ export function isSameOrigin(request: Request): boolean {
 
 export async function readJson(
   request: Request,
+  maxBytes = 512_000,
 ): Promise<Record<string, unknown> | null> {
+  const contentType = request.headers.get("content-type");
+  if (contentType && !contentType.toLowerCase().includes("application/json")) {
+    return null;
+  }
+
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(contentLength) &&
+      Number.isInteger(contentLength) &&
+      contentLength > maxBytes
+    ) {
+      return null;
+    }
+  }
+
   try {
-    const data = await request.json();
+    const raw = await request.text();
+    if (!raw || raw.length > maxBytes) return null;
+    const data = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
     return data as Record<string, unknown>;
   } catch {
@@ -97,8 +117,21 @@ export function isValidEmail(value: string): boolean {
   return value.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+export function isValidPhone(value: string): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!/^[0-9+\s().-]+$/.test(trimmed)) return false;
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  return digits.length >= 8 && digits.length <= 15;
+}
+
 export function clientKey(request: Request, suffix = ""): string {
   const forwarded = request.headers.get("x-forwarded-for") ?? "";
-  const ip = forwarded.split(",")[0]?.trim() || "local";
+  const realIp = request.headers.get("x-real-ip") ?? "";
+  const rawIp = forwarded.split(",")[0]?.trim() || realIp.trim() || "local";
+  const ip = rawIp.slice(0, 64);
   return `${ip}:${suffix}`;
 }

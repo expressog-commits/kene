@@ -1,34 +1,31 @@
 import { NextResponse } from "next/server";
-import { FEATURES } from "@/lib/features";
 import { ensureSeeded } from "@/lib/server/db";
+import { clientKey, jsonError } from "@/lib/server/http";
 import { prisma } from "@/lib/server/prisma";
+import { rateLimit } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const HEALTH_HEADERS = { "Cache-Control": "no-store" };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const limit = rateLimit(clientKey(request, "health"), 60, 60_000);
+  if (!limit.allowed) {
+    return jsonError(
+      `Trop de requêtes. Réessayez dans ${limit.retryAfter} secondes.`,
+      429,
+    );
+  }
+
   try {
     await ensureSeeded();
-    const startedAt = performance.now();
-    const [, pharmacies, medicines] = await Promise.all([
-      prisma.$queryRaw`SELECT 1`,
-      prisma.pharmacy.count({ where: { verificationStatus: "verified" } }),
-      prisma.medicine.count(),
-    ]);
-    const dbLatencyMs = Math.max(0, Math.round(performance.now() - startedAt));
+    await prisma.$queryRaw`SELECT 1`;
 
     return NextResponse.json(
       {
         ok: true,
-        version: "1.2.0",
+        status: "healthy",
         database: "ok",
-        dbLatencyMs,
-        counts: {
-          pharmacies,
-          medicines,
-        },
-        features: { hospitals: FEATURES.hospitals },
         timestamp: new Date().toISOString(),
       },
       { headers: HEALTH_HEADERS },

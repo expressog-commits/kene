@@ -32,13 +32,20 @@ export default function OfflinePage() {
           </Link>
         </div>
 
-        <div className="mt-6 border-t border-slate-100 pt-5">
+        <div className="mt-6 flex flex-wrap justify-center gap-2 border-t border-slate-100 pt-5">
           <a
             href="tel:185"
-            className="btn min-h-[48px] w-full bg-red-600 px-4 py-2.5 text-xs text-white hover:bg-red-700"
+            className="btn min-h-[48px] flex-1 bg-red-600 px-3 py-2.5 text-xs text-white hover:bg-red-700"
           >
-            <IconPhone className="h-4 w-4" />
-            Urgence vitale : appeler le SAMU 185
+            <IconPhone className="h-4 w-4 shrink-0" />
+            SAMU 185
+          </a>
+          <a
+            href="tel:180"
+            className="btn min-h-[48px] flex-1 border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 hover:bg-red-100"
+          >
+            <IconPhone className="h-4 w-4 shrink-0" />
+            Pompiers GSPM 180
           </a>
         </div>
       </div>

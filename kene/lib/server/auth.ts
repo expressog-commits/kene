@@ -64,8 +64,28 @@ export async function getAuth(): Promise<{
     include: { account: true },
   });
 
-  if (!row || row.expiresAt.getTime() <= Date.now()) {
+  if (!row) {
     return null;
+  }
+
+  if (row.expiresAt.getTime() <= Date.now()) {
+    void prisma.session
+      .deleteMany({ where: { tokenHash } })
+      .catch(() => undefined);
+    return null;
+  }
+
+  if (row.account.type === "pharmacy" && row.account.establishmentId) {
+    const pharmacy = await prisma.pharmacy.findUnique({
+      where: { id: row.account.establishmentId },
+      select: { id: true },
+    });
+    if (!pharmacy) {
+      await prisma.session
+        .deleteMany({ where: { accountId: row.account.id } })
+        .catch(() => undefined);
+      return null;
+    }
   }
 
   return {

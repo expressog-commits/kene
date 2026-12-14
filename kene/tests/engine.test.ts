@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   dutyPharmacies,
   findAlternativeMedicines,
+  isOpen,
   matchMedicinesFromText,
   popularMedicines,
   priceRange,
@@ -269,4 +270,36 @@ test("findAlternativeMedicines retourne les alternatives en stock dans la même 
     ["med_paracetamol_1000", "med_paracetamol_siro", "med_ibuprofene"],
   );
   assert.ok(alternatives.every((entry) => entry.stock.quantity > 0));
+});
+
+test("isOpen évalue les horaires en UTC+0 (heure d'Abidjan) indépendamment du fuseau local", () => {
+  const state = seedState();
+  const basePharmacy = {
+    ...state.pharmacies[0],
+    onDuty: false,
+    openFrom: 8,
+    openTo: 20,
+  };
+
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T07:59:00.000Z")), false);
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T08:00:00.000Z")), true);
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T19:59:00.000Z")), true);
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T20:00:00.000Z")), false);
+
+  // 10:00+03:00 équivaut à 07:00 UTC (fermé), 10:00+02:00 équivaut à 08:00 UTC (ouvert)
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T10:00:00+03:00")), false);
+  assert.equal(isOpen(basePharmacy, new Date("2026-06-15T10:00:00+02:00")), true);
+
+  assert.equal(
+    isOpen({ ...basePharmacy, onDuty: true }, new Date("2026-06-15T03:00:00.000Z")),
+    true,
+  );
+  assert.equal(
+    isOpen({ ...basePharmacy, openTo: 24 }, new Date("2026-06-15T23:30:00.000Z")),
+    true,
+  );
+  assert.equal(
+    isOpen({ ...basePharmacy, openTo: 24 }, new Date("2026-06-15T06:00:00.000Z")),
+    false,
+  );
 });

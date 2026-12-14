@@ -178,6 +178,19 @@ export default function SettingsView({
                 </span>
                 <IconChevronRight className="h-4 w-4 shrink-0 text-rose-400" />
               </a>
+
+              <a
+                href="tel:180"
+                className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-rose-50/60"
+              >
+                <span className="flex items-center gap-3.5">
+                  <IconPhone className="h-5 w-5 shrink-0 text-rose-600" />
+                  <span className="text-[15px] font-semibold text-rose-700">
+                    Appeler les Pompiers GSPM (180)
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-rose-400" />
+              </a>
             </div>
           </section>
 

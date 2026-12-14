@@ -13,7 +13,6 @@ import {
 import { createSalt, hashAccessCode } from "@/lib/server/crypto";
 import {
   ensureSeeded,
-  getClaimedEstablishmentIds,
   getVisibleDemoAccounts,
   loadPublicState,
   resetDatabase,
@@ -22,6 +21,7 @@ import {
   clientKey,
   integer,
   isSameOrigin,
+  isValidPhone,
   jsonError,
   jsonOk,
   parseZod,
@@ -96,6 +96,24 @@ const adminDeletePharmacySchema = z.object({
   pharmacyId: z.string().trim().min(1).max(60),
 });
 
+const adminUpdatePharmacySchema = z.object({
+  pharmacyId: z.string().trim().min(1).max(60),
+  patch: z
+    .object({
+      name: z.string().max(120).optional(),
+      quartier: z.string().max(80).optional(),
+      address: z.string().max(180).optional(),
+      phone: z.string().max(40).optional(),
+      whatsapp: z.string().max(40).optional(),
+      licenseNumber: z.string().max(60).optional(),
+      openFrom: z.coerce.number().int().min(0).max(23).optional(),
+      openTo: z.coerce.number().int().min(1).max(24).optional(),
+      onDuty: z.boolean().optional(),
+      dutyNote: z.string().max(160).optional(),
+    })
+    .strict(),
+});
+
 const adminResetPasswordSchema = z.object({
   pharmacyId: z.string().trim().min(1).max(60),
   newPassword: z
@@ -146,7 +164,10 @@ export async function POST(request: Request) {
   const action = text(body.action, 40);
 
   if (action === "resetDemo") {
-    if (process.env.KENE_ALLOW_DEMO_RESET !== "true") {
+    if (
+      process.env.KENE_ALLOW_DEMO_RESET !== "true" ||
+      process.env.KENE_DISABLE_DEMO_RESET === "true"
+    ) {
       return jsonError("La réinitialisation est désactivée en production.", 403);
     }
     const resetLimit = rateLimit(
@@ -185,6 +206,8 @@ export async function POST(request: Request) {
         return await setPharmacyVerification(auth, body);
       case "adminCreatePharmacy":
         return await adminCreatePharmacy(auth, body);
+      case "adminUpdatePharmacy":
+        return await adminUpdatePharmacy(auth, body);
       case "adminDeletePharmacy":
         return await adminDeletePharmacy(auth, body);
       case "adminResetPassword":
@@ -202,14 +225,11 @@ export async function POST(request: Request) {
       case "resetDemo": {
         await resetDatabase();
         clearSessionCookie();
-        const [state, claimedEstablishmentIds] = await Promise.all([
-          loadPublicState(null),
-          getClaimedEstablishmentIds(),
-        ]);
+        const state = await loadPublicState(null);
         return jsonOk({
           state,
           session: null,
-          claimedEstablishmentIds,
+          claimedEstablishmentIds: [],
           demoAccounts: getVisibleDemoAccounts(),
         });
       }
@@ -239,10 +259,28 @@ async function updatePharmacy(auth: AuthContext, body: Record<string, unknown>) 
     where: { id: pharmacyId },
   });
   if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   const values = parsed.data.patch;
   if (values.name !== undefined && !values.name.trim()) {
     return jsonError("Le nom de l'officine est obligatoire.");
+  }
+  if (values.phone !== undefined) {
+    const trimmedPhone = values.phone.trim();
+    if (trimmedPhone && !isValidPhone(trimmedPhone)) {
+      return jsonError("Numéro de téléphone invalide (8 à 15 chiffres requis).");
+    }
+  }
+  if (values.whatsapp !== undefined) {
+    const trimmedWhatsapp = values.whatsapp.trim();
+    if (trimmedWhatsapp && !isValidPhone(trimmedWhatsapp)) {
+      return jsonError("Numéro WhatsApp invalide (8 à 15 chiffres requis).");
+    }
   }
 
   const nextOpenFrom =
@@ -271,6 +309,10 @@ async function updatePharmacy(auth: AuthContext, body: Record<string, unknown>) 
     const coords = coordsForQuartier(nextQuartier);
     nextLat = coords.lat;
     nextLng = coords.lng;
+  }
+
+  if (nextLat === 0 && nextLng === 0) {
+    return jsonError("Coordonnées GPS invalides (0, 0).");
   }
 
   const nextDistance = haversineKm(ABIDJAN_CENTER, {
@@ -331,6 +373,17 @@ async function updateStock(auth: AuthContext, body: Record<string, unknown>) {
     );
   }
 
+  const pharmacy = await prisma.pharmacy.findUnique({
+    where: { id: pharmacyId },
+  });
+  if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
+
   const existing = await prisma.stockItem.findUnique({
     where: { pharmacyId_medicineId: { pharmacyId, medicineId } },
   });
@@ -377,6 +430,12 @@ async function addStockMedicine(
     where: { id: pharmacyId },
   });
   if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   const input =
     body.input && typeof body.input === "object" && !Array.isArray(body.input)
@@ -455,6 +514,12 @@ async function addStockMedicine(
       return jsonError("Ce médicament est déjà présent dans votre stock.", 409);
     }
   } else {
+    if (pharmacy.verificationStatus !== "verified") {
+      return jsonError(
+        "Votre officine doit être vérifiée pour ajouter une nouvelle référence au catalogue.",
+        403,
+      );
+    }
     medicine = await prisma.medicine.create({
       data: {
         id: `med_${randomUUID().slice(0, 8)}`,
@@ -508,6 +573,12 @@ async function removeStockItem(
     include: { pharmacy: true, medicine: true },
   });
   if (!existing) return jsonError("Référence introuvable.", 404);
+  if (existing.pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   const now = new Date();
   await prisma.$transaction([
@@ -537,6 +608,12 @@ async function publishStock(auth: AuthContext, body: Record<string, unknown>) {
     where: { id: pharmacyId },
   });
   if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   const now = new Date();
   await prisma.$transaction([
@@ -567,6 +644,12 @@ async function toggleDuty(auth: AuthContext, body: Record<string, unknown>) {
     where: { id: pharmacyId },
   });
   if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   const nextDuty = !pharmacy.onDuty;
   const nextNote =
@@ -606,6 +689,12 @@ async function bulkImportStock(
     where: { id: pharmacyId },
   });
   if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+  if (pharmacy.verificationStatus === "suspended") {
+    return jsonError(
+      "Votre officine est suspendue. Contactez l'administration Kéné.",
+      403,
+    );
+  }
 
   let rows: CsvStockRow[] = [];
   const parseErrors: string[] = [];
@@ -698,6 +787,13 @@ async function bulkImportStock(
         : byName.get(normalize(row.name));
 
       if (!medicine) {
+        if (pharmacy.verificationStatus !== "verified") {
+          summary.skipped += 1;
+          summary.errors.push(
+            `Ligne ${row.line} (${row.name}) : officine non vérifiée — impossible de créer une nouvelle référence au catalogue.`,
+          );
+          continue;
+        }
         if (!row.dci || !row.form || !(CATEGORIES as readonly string[]).includes(row.category)) {
           summary.skipped += 1;
           summary.errors.push(
@@ -827,7 +923,14 @@ async function adminCreatePharmacy(
   const quartier = text(data.quartier, 80);
   const address = text(data.address, 180);
   const phone = text(data.phone, 40);
-  const whatsapp = text(data.whatsapp, 40) || phone;
+  if (!isValidPhone(phone)) {
+    return jsonError("Numéro de téléphone invalide (8 à 15 chiffres requis).");
+  }
+  const rawWhatsapp = text(data.whatsapp, 40);
+  if (rawWhatsapp && !isValidPhone(rawWhatsapp)) {
+    return jsonError("Numéro WhatsApp invalide (8 à 15 chiffres requis).");
+  }
+  const whatsapp = rawWhatsapp || phone;
   const licenseNumber = text(data.licenseNumber, 60);
   const onDuty = Boolean(data.onDuty);
   const dutyNote = text(data.dutyNote, 160);
@@ -863,6 +966,113 @@ async function adminCreatePharmacy(
   await logActivity(
     "admin",
     `${created.name} (${created.quartier}) ajoutée par l'administration.`,
+  );
+
+  return jsonOk({ state: await loadPublicState(auth) });
+}
+
+async function adminUpdatePharmacy(
+  auth: AuthContext,
+  body: Record<string, unknown>,
+) {
+  if (!auth || auth.account.type !== "admin") {
+    return jsonError("Action réservée à l'administrateur.", 403);
+  }
+
+  const parsed = parseZod(adminUpdatePharmacySchema, {
+    pharmacyId: body.pharmacyId,
+    patch: body.patch,
+  });
+  if (!parsed.success) return jsonError(parsed.error);
+
+  const { pharmacyId, patch: values } = parsed.data;
+  const pharmacy = await prisma.pharmacy.findUnique({
+    where: { id: pharmacyId },
+  });
+  if (!pharmacy) return jsonError("Pharmacie introuvable.", 404);
+
+  if (values.name !== undefined && !values.name.trim()) {
+    return jsonError("Le nom de l'officine est obligatoire.");
+  }
+  if (values.quartier !== undefined && !values.quartier.trim()) {
+    return jsonError("La commune est obligatoire.");
+  }
+  if (values.address !== undefined && !values.address.trim()) {
+    return jsonError("L'adresse est obligatoire.");
+  }
+  if (values.phone !== undefined) {
+    const nextPhone = values.phone.trim();
+    if (!nextPhone || !isValidPhone(nextPhone)) {
+      return jsonError("Numéro de téléphone invalide (8 à 15 chiffres requis).");
+    }
+  }
+  if (values.whatsapp !== undefined) {
+    const nextWhatsapp = values.whatsapp.trim();
+    if (nextWhatsapp && !isValidPhone(nextWhatsapp)) {
+      return jsonError("Numéro WhatsApp invalide (8 à 15 chiffres requis).");
+    }
+  }
+
+  const nextOpenFrom =
+    values.openFrom !== undefined ? values.openFrom : pharmacy.openFrom;
+  const nextOpenTo =
+    values.openTo !== undefined ? values.openTo : pharmacy.openTo;
+  if (nextOpenTo <= nextOpenFrom) {
+    return jsonError(
+      "L'heure de fermeture doit être postérieure à l'heure d'ouverture.",
+    );
+  }
+
+  const nextQuartier =
+    values.quartier !== undefined ? values.quartier.trim() : pharmacy.quartier;
+  let nextLat = pharmacy.latitude;
+  let nextLng = pharmacy.longitude;
+  let nextDistance = pharmacy.distanceKm;
+  if (nextQuartier !== pharmacy.quartier) {
+    const coords = coordsForQuartier(nextQuartier);
+    nextLat = coords.lat;
+    nextLng = coords.lng;
+    nextDistance = haversineKm(ABIDJAN_CENTER, coords);
+  }
+
+  const updated = await prisma.pharmacy.update({
+    where: { id: pharmacy.id },
+    data: {
+      name: values.name !== undefined ? values.name.trim() : pharmacy.name,
+      quartier: nextQuartier,
+      address:
+        values.address !== undefined ? values.address.trim() : pharmacy.address,
+      phone: values.phone !== undefined ? values.phone.trim() : pharmacy.phone,
+      whatsapp:
+        values.whatsapp !== undefined
+          ? values.whatsapp.trim()
+          : pharmacy.whatsapp,
+      licenseNumber:
+        values.licenseNumber !== undefined
+          ? values.licenseNumber.trim()
+          : pharmacy.licenseNumber,
+      openFrom: nextOpenFrom,
+      openTo: nextOpenTo,
+      onDuty: values.onDuty !== undefined ? values.onDuty : pharmacy.onDuty,
+      dutyNote:
+        values.dutyNote !== undefined
+          ? values.dutyNote.trim()
+          : pharmacy.dutyNote,
+      latitude: nextLat,
+      longitude: nextLng,
+      distanceKm: nextDistance,
+      updatedAt: new Date(),
+    },
+  });
+
+  const onlyDutyToggle =
+    values.onDuty !== undefined &&
+    Object.keys(values).every((k) => k === "onDuty" || k === "dutyNote");
+  await logActivity(
+    "admin",
+    onlyDutyToggle
+      ? `${updated.name} ${updated.onDuty ? "mise de garde" : "retirée de garde"} par l'administration.`
+      : `${updated.name} : fiche officine modifiée par l'administration.`,
   );
 
   return jsonOk({ state: await loadPublicState(auth) });

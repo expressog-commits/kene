@@ -14,6 +14,11 @@ const CONTENT_SECURITY_POLICY = [
 ].join("; ");
 
 const nextConfig = {
+  poweredByHeader: false,
+  productionBrowserSourceMaps: false,
+  async rewrites() {
+    return [{ source: "/favicon.ico", destination: "/icons/icon-192.svg" }];
+  },
   async headers() {
     return [
       {
@@ -30,6 +35,8 @@ const nextConfig = {
             key: "Permissions-Policy",
             value: "camera=(self), microphone=(self), geolocation=(self)",
           },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
           {
             key: "Content-Security-Policy",
             value: CONTENT_SECURITY_POLICY,

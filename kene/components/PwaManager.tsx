@@ -72,8 +72,27 @@ export default function PwaManager() {
       emitPwaChange();
     }
 
+    let swRegistration: ServiceWorkerRegistration | null = null;
+    let lastSwUpdateAt = 0;
+    const SW_UPDATE_THROTTLE_MS = 5 * 60_000;
+
+    const triggerSwUpdate = () => {
+      if (!swRegistration) return;
+      const now = Date.now();
+      if (now - lastSwUpdateAt < SW_UPDATE_THROTTLE_MS) return;
+      lastSwUpdateAt = now;
+      swRegistration.update().catch(() => undefined);
+    };
+
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((reg) => {
+          swRegistration = reg;
+          lastSwUpdateAt = Date.now();
+          reg.update().catch(() => undefined);
+        })
+        .catch(() => undefined);
     }
 
     const onBeforeInstall = (event: Event) => {
@@ -90,17 +109,24 @@ export default function PwaManager() {
 
     const onOnline = () => setOffline(false);
     const onOffline = () => setOffline(true);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        triggerSwUpdate();
+      }
+    };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 

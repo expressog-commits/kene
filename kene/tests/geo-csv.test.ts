@@ -7,6 +7,12 @@ import {
   STOCK_CSV_TEMPLATE,
 } from "../lib/csv";
 import {
+  digitsOnly,
+  phoneDisplay,
+  telLink,
+  waLink,
+} from "../lib/format";
+import {
   ABIDJAN_CENTER,
   COMMUNE_COORDS,
   coordsForQuartier,
@@ -121,4 +127,35 @@ test("exportStockToCsv génère un CSV point-virgule avec échappement des guill
   assert.equal(parsed.rows[0].price, 700);
   assert.equal(parsed.rows[0].quantity, 42);
   assert.equal(parsed.rows[1].name, "Amoxicilline 500 mg");
+});
+
+test("digitsOnly, phoneDisplay, telLink et waLink gèrent 00225 et neutralisent les entrées malveillantes", () => {
+  assert.equal(digitsOnly("07 08 09 10 11"), "2250708091011");
+  assert.equal(digitsOnly("+225 07 08 09 10 11"), "2250708091011");
+  assert.equal(digitsOnly("00225 07 08 09 10 11"), "2250708091011");
+  assert.equal(digitsOnly("0033 6 12 34 56 78"), "33612345678");
+
+  assert.equal(phoneDisplay("0708091011"), "+225 07 08 09 10 11");
+  assert.equal(phoneDisplay("+225 07 08 09 10 11"), "+225 07 08 09 10 11");
+  assert.equal(phoneDisplay("00225 07 08 09 10 11"), "+225 07 08 09 10 11");
+  assert.equal(phoneDisplay("185"), "185");
+  assert.equal(phoneDisplay(undefined), "—");
+
+  assert.equal(telLink("+225 07 08 09 10 11"), "tel:+2250708091011");
+  assert.equal(telLink("00225 07 08 09 10 11"), "tel:+2250708091011");
+  assert.equal(telLink("0708091011"), "tel:+2250708091011");
+  assert.equal(telLink("185"), "tel:185");
+  assert.equal(telLink("180"), "tel:180");
+  assert.equal(telLink(undefined), "tel:185");
+  assert.equal(telLink("javascript:alert(1)"), "tel:185");
+  assert.equal(telLink("+2250708091011\r\n;ext=evil"), "tel:+2250708091011");
+
+  const wa = waLink("00225 07 08 09 10 11", "Bonjour <script>&?");
+  assert.equal(
+    wa,
+    "https://wa.me/2250708091011?text=Bonjour%20%3Cscript%3E%26%3F",
+  );
+  const waMalicious = waLink("javascript:alert(1)//002250708091011", "Test");
+  assert.equal(waMalicious, "https://wa.me/1002250708091011?text=Test");
+  assert.equal(waLink("javascript:alert()//", "Test"), "https://wa.me/?text=Test");
 });

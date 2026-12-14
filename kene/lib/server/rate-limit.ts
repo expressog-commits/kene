@@ -16,9 +16,14 @@ export function rateLimit(
 ): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
 
-  if (buckets.size > 5000) {
+  if (buckets.size > 2000) {
     for (const [bucketKey, bucket] of buckets) {
       if (bucket.resetAt <= now) buckets.delete(bucketKey);
+    }
+    while (buckets.size >= 10_000) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      buckets.delete(oldestKey);
     }
   }
 

@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
 import type LType from "leaflet";
 import { openingLabel } from "@/lib/engine";
-import { distanceLabel, waLink } from "@/lib/format";
+import { distanceLabel, telLink, waLink } from "@/lib/format";
 import { ABIDJAN_CENTER, mapsDirectionsLink } from "@/lib/geo";
 import type { Pharmacy, UserLocation } from "@/lib/types";
 import { cn } from "./ui";
@@ -71,7 +71,7 @@ function buildPopupHtml(
     waText,
   } = marker;
   const mapsUrl = mapsDirectionsLink(pharmacy, userLocation);
-  const telHref = `tel:${pharmacy.phone.replace(/\s/g, "")}`;
+  const telHref = telLink(pharmacy.phone);
   const badgePalette = POPUP_BADGE_STYLES[badgeTone];
 
   const parts: string[] = [
@@ -94,13 +94,13 @@ function buildPopupHtml(
       ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.4;color:#334155;">${escapeHtml(subtitle)}</p>`
       : "",
     `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">`,
-    `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noreferrer" style="display:inline-flex;align-items:center;justify-content:center;background:#045D56;color:#ffffff;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none;">Itinéraire</a>`,
+    `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;background:#045D56;color:#ffffff;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none;">Itinéraire</a>`,
     `<a href="${escapeHtml(telHref)}" style="display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #cbd5e1;background:#ffffff;color:#0F172A;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none;">Appeler</a>`,
   ];
 
   if (waText) {
     parts.push(
-      `<a href="${escapeHtml(waLink(pharmacy.whatsapp, waText))}" target="_blank" rel="noreferrer" style="display:inline-flex;align-items:center;justify-content:center;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none;">WhatsApp</a>`,
+      `<a href="${escapeHtml(waLink(pharmacy.whatsapp, waText))}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;text-decoration:none;">WhatsApp</a>`,
     );
   }
 
@@ -288,7 +288,7 @@ function GoogleMapsControlBar({
       <a
         href={externalGoogleMapsUrl}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
         className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-2 text-xs font-bold leading-none text-brand-700 shadow-soft backdrop-blur transition hover:bg-white hover:text-brand-800"
       >
         Google Maps ↗

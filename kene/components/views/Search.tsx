@@ -41,7 +41,7 @@ import {
   suggestMedicines,
   type SearchFilters,
 } from "@/lib/engine";
-import { distanceLabel, fcfa, timeAgo, waLink } from "@/lib/format";
+import { distanceLabel, fcfa, telLink, timeAgo, waLink } from "@/lib/format";
 import { effectiveDistanceKm, mapsDirectionsLink } from "@/lib/geo";
 import type { Medicine, Pharmacy, StockItem, UserLocation } from "@/lib/types";
 
@@ -266,6 +266,7 @@ function PharmacyRowActions({
   prescriptionFile,
   onNotify,
   timestampText,
+  updatedAt,
 }: {
   pharmacy: Pharmacy;
   userLocation: UserLocation | null;
@@ -275,8 +276,12 @@ function PharmacyRowActions({
   prescriptionFile?: File | null;
   onNotify: (message: string) => void;
   timestampText: string;
+  updatedAt?: string | null;
 }) {
   const mapsUrl = mapsDirectionsLink(pharmacy, userLocation);
+  const updatedMs = updatedAt ? Date.parse(updatedAt) : Number.NaN;
+  const isStale =
+    Number.isFinite(updatedMs) && Date.now() - updatedMs > 48 * 3600_000;
 
   const handleShare = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
@@ -330,7 +335,7 @@ function PharmacyRowActions({
       <a
         href={mapsUrl}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
         onClick={(event) => event.stopPropagation()}
         className={cn(
           "inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]",
@@ -343,7 +348,7 @@ function PharmacyRowActions({
         Itinéraire
       </a>
       <a
-        href={`tel:${pharmacy.phone.replace(/\s/g, "")}`}
+        href={telLink(pharmacy.phone)}
         onClick={(event) => event.stopPropagation()}
         className="inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]"
       >
@@ -353,7 +358,7 @@ function PharmacyRowActions({
       <a
         href={waLink(pharmacy.whatsapp, waText)}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
         onClick={(event) => event.stopPropagation()}
         className="inline-flex h-11 min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 active:scale-[0.98] sm:flex-none sm:gap-1.5 sm:px-3 sm:text-[13px]"
       >
@@ -381,8 +386,13 @@ function PharmacyRowActions({
           <IconShare className="h-4 w-4 shrink-0" />
         </button>
       )}
-      <span className="ml-auto shrink-0 text-[11px] text-slate-400">
-        {timestampText}
+      <span
+        className={cn(
+          "ml-auto shrink-0 text-[11px]",
+          isStale ? "font-medium text-amber-700" : "text-slate-400",
+        )}
+      >
+        {isStale ? `À confirmer · ${timestampText}` : timestampText}
       </span>
     </div>
   );
@@ -1813,6 +1823,7 @@ export default function Search({
                                     ? `${distanceLabel(distanceKm)} · ${timeAgo(latestUpdate)}`
                                     : distanceLabel(distanceKm)
                                 }
+                                updatedAt={latestUpdate}
                               />
                             </PharmacyRowShell>
                           );
@@ -1917,6 +1928,7 @@ export default function Search({
                                 ? `${distanceLabel(distanceKm)} · ${timeAgo(result.latestUpdate)}`
                                 : distanceLabel(distanceKm)
                             }
+                            updatedAt={result.latestUpdate}
                           />
                         </PharmacyRowShell>
                       );
@@ -2036,6 +2048,7 @@ export default function Search({
                             shareDetail={`${medicine.name} — ${fcfa(stock.price)}`}
                             onNotify={notify}
                             timestampText={`Déclaré ${timeAgo(stock.updatedAt)}`}
+                            updatedAt={stock.updatedAt}
                           />
                         </PharmacyRowShell>
                       );
@@ -2171,6 +2184,7 @@ export default function Search({
                                 ? `Mis à jour ${timeAgo(latestUpdate)}`
                                 : "Horaires déclarés"
                             }
+                            updatedAt={latestUpdate}
                           />
                         </PharmacyRowShell>
                       );

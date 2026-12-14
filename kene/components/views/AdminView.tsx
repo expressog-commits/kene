@@ -17,7 +17,7 @@ import {
 import { FEATURES } from "@/lib/features";
 import { timeAgo } from "@/lib/format";
 import { COMMUNE_COORDS } from "@/lib/geo";
-import type { ActivityItem, VerificationStatus } from "@/lib/types";
+import type { ActivityItem, Pharmacy, VerificationStatus } from "@/lib/types";
 
 const ABIDJAN_COMMUNES = Object.keys(COMMUNE_COORDS);
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
@@ -56,6 +56,7 @@ export default function AdminView() {
     claimedEstablishmentIds,
     setPharmacyVerification,
     adminCreatePharmacy,
+    adminUpdatePharmacy,
     adminDeletePharmacy,
     adminResetPassword,
     signOut,
@@ -100,6 +101,23 @@ export default function AdminView() {
     useState<VerificationStatus>("verified");
   const [createError, setCreateError] = useState<string | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
+
+  const [editingPharmacyId, setEditingPharmacyId] = useState<string | null>(
+    null,
+  );
+  const [editName, setEditName] = useState("");
+  const [editQuartier, setEditQuartier] = useState(
+    ABIDJAN_COMMUNES[0] ?? "Cocody",
+  );
+  const [editAddress, setEditAddress] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editWhatsapp, setEditWhatsapp] = useState("");
+  const [editLicense, setEditLicense] = useState("");
+  const [editOpenFrom, setEditOpenFrom] = useState(8);
+  const [editOpenTo, setEditOpenTo] = useState(20);
+  const [editDutyNote, setEditDutyNote] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
 
   const [currentCode, setCurrentCode] = useState("");
   const [nextCode, setNextCode] = useState("");
@@ -317,6 +335,107 @@ export default function AdminView() {
     resetCreateForm();
     setShowCreateForm(false);
     notify(`${name} ajoutée.`);
+  };
+
+  const openEditForm = (pharmacy: Pharmacy) => {
+    if (editingPharmacyId === pharmacy.id) {
+      setEditingPharmacyId(null);
+      setEditError(null);
+      return;
+    }
+    setEditingPharmacyId(pharmacy.id);
+    setEditName(pharmacy.name);
+    setEditQuartier(pharmacy.quartier || (ABIDJAN_COMMUNES[0] ?? "Cocody"));
+    setEditAddress(pharmacy.address);
+    setEditPhone(pharmacy.phone);
+    setEditWhatsapp(pharmacy.whatsapp ?? "");
+    setEditLicense(pharmacy.licenseNumber ?? "");
+    setEditOpenFrom(pharmacy.openFrom);
+    setEditOpenTo(pharmacy.openTo);
+    setEditDutyNote(pharmacy.dutyNote ?? "");
+    setEditError(null);
+    setResetPasswordId(null);
+    setResetPasswordValue("");
+    setResetPasswordError(null);
+    setConfirmDeleteId(null);
+  };
+
+  const handleToggleDuty = async (pharmacy: Pharmacy) => {
+    if (busyPharmacyId) return;
+    setConfirmDeleteId(null);
+    setActionError(null);
+    setBusyPharmacyId(pharmacy.id);
+    const nextOnDuty = !pharmacy.onDuty;
+    const result = await adminUpdatePharmacy(pharmacy.id, {
+      onDuty: nextOnDuty,
+    });
+    setBusyPharmacyId(null);
+    if (!result.ok) {
+      const message =
+        result.error ?? "Impossible de modifier le statut de garde.";
+      setActionError(message);
+      notify(message);
+      return;
+    }
+    notify(
+      nextOnDuty
+        ? `${pharmacy.name} mise de garde.`
+        : `${pharmacy.name} retirée de la garde.`,
+    );
+  };
+
+  const handleEditPharmacy = async (
+    event: React.FormEvent<HTMLFormElement>,
+    pharmacy: Pharmacy,
+  ) => {
+    event.preventDefault();
+    if (editBusy) return;
+
+    const name = editName.trim();
+    const address = editAddress.trim();
+    const phone = editPhone.trim();
+    const whatsapp = editWhatsapp.trim();
+    const licenseNumber = editLicense.trim();
+    const dutyNote = editDutyNote.trim();
+
+    if (!name || !address || !phone) {
+      setEditError(
+        "Renseignez le nom, l'adresse et le numéro de téléphone de la pharmacie.",
+      );
+      return;
+    }
+    if (editOpenTo <= editOpenFrom) {
+      setEditError(
+        "L'heure de fermeture doit être postérieure à l'heure d'ouverture.",
+      );
+      return;
+    }
+
+    setEditBusy(true);
+    setEditError(null);
+    const result = await adminUpdatePharmacy(pharmacy.id, {
+      name,
+      quartier: editQuartier,
+      address,
+      phone,
+      whatsapp,
+      licenseNumber,
+      openFrom: editOpenFrom,
+      openTo: editOpenTo,
+      ...(pharmacy.onDuty ? { dutyNote } : {}),
+    });
+    setEditBusy(false);
+
+    if (!result.ok) {
+      setEditError(
+        result.error ?? "Impossible de mettre à jour cette pharmacie.",
+      );
+      return;
+    }
+
+    setEditingPharmacyId(null);
+    setEditError(null);
+    notify(`${name} mise à jour.`);
   };
 
   return (
@@ -720,6 +839,7 @@ export default function AdminView() {
               const isBusy = busyPharmacyId === pharmacy.id;
               const isClaimed = claimedEstablishmentIds.includes(pharmacy.id);
               const isResetOpen = resetPasswordId === pharmacy.id;
+              const isEditOpen = editingPharmacyId === pharmacy.id;
 
               return (
                 <li key={pharmacy.id} className="py-4">
@@ -804,6 +924,33 @@ export default function AdminView() {
                       >
                         Suspendre
                       </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleDuty(pharmacy)}
+                        className={cn(
+                          "btn border px-3 py-2 text-[11px]",
+                          pharmacy.onDuty
+                            ? "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                        )}
+                      >
+                        {pharmacy.onDuty ? "Retirer garde" : "Mettre de garde"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        aria-expanded={isEditOpen}
+                        onClick={() => openEditForm(pharmacy)}
+                        className={cn(
+                          "btn border px-3 py-2 text-[11px]",
+                          isEditOpen
+                            ? "border-brand-500 bg-brand-50 text-brand-800"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                        )}
+                      >
+                        Modifier
+                      </button>
                       {isClaimed ? (
                         <button
                           type="button"
@@ -819,6 +966,8 @@ export default function AdminView() {
                               setResetPasswordValue("");
                               setResetPasswordError(null);
                               setConfirmDeleteId(null);
+                              setEditingPharmacyId(null);
+                              setEditError(null);
                             }
                           }}
                           className="btn border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-700 hover:bg-slate-50"
@@ -857,6 +1006,243 @@ export default function AdminView() {
                       ) : null}
                     </div>
                   </div>
+
+                  {isEditOpen ? (
+                    <form
+                      onSubmit={(event) =>
+                        void handleEditPharmacy(event, pharmacy)
+                      }
+                      className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                    >
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-name-${pharmacy.id}`}
+                          >
+                            Nom
+                          </label>
+                          <input
+                            id={`admin-edit-name-${pharmacy.id}`}
+                            className="input py-2 text-xs"
+                            value={editName}
+                            onChange={(event) => {
+                              setEditName(event.target.value);
+                              setEditError(null);
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-quartier-${pharmacy.id}`}
+                          >
+                            Commune
+                          </label>
+                          <select
+                            id={`admin-edit-quartier-${pharmacy.id}`}
+                            className="input py-2 text-xs"
+                            value={editQuartier}
+                            onChange={(event) => {
+                              setEditQuartier(event.target.value);
+                              setEditError(null);
+                            }}
+                          >
+                            {editQuartier &&
+                            !ABIDJAN_COMMUNES.includes(editQuartier) ? (
+                              <option value={editQuartier}>
+                                {editQuartier}
+                              </option>
+                            ) : null}
+                            {ABIDJAN_COMMUNES.map((commune) => (
+                              <option key={commune} value={commune}>
+                                {commune}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-address-${pharmacy.id}`}
+                          >
+                            Adresse
+                          </label>
+                          <input
+                            id={`admin-edit-address-${pharmacy.id}`}
+                            className="input py-2 text-xs"
+                            value={editAddress}
+                            onChange={(event) => {
+                              setEditAddress(event.target.value);
+                              setEditError(null);
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-phone-${pharmacy.id}`}
+                          >
+                            Téléphone
+                          </label>
+                          <input
+                            id={`admin-edit-phone-${pharmacy.id}`}
+                            type="tel"
+                            className="input py-2 text-xs"
+                            value={editPhone}
+                            onChange={(event) => {
+                              setEditPhone(event.target.value);
+                              setEditError(null);
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-whatsapp-${pharmacy.id}`}
+                          >
+                            WhatsApp
+                          </label>
+                          <input
+                            id={`admin-edit-whatsapp-${pharmacy.id}`}
+                            type="tel"
+                            className="input py-2 text-xs"
+                            value={editWhatsapp}
+                            onChange={(event) => {
+                              setEditWhatsapp(event.target.value);
+                              setEditError(null);
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            className="label"
+                            htmlFor={`admin-edit-license-${pharmacy.id}`}
+                          >
+                            N° agrément ONP
+                          </label>
+                          <input
+                            id={`admin-edit-license-${pharmacy.id}`}
+                            className="input py-2 font-mono text-xs"
+                            maxLength={60}
+                            value={editLicense}
+                            onChange={(event) => {
+                              setEditLicense(event.target.value);
+                              setEditError(null);
+                            }}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label
+                              className="label"
+                              htmlFor={`admin-edit-open-from-${pharmacy.id}`}
+                            >
+                              Ouverture
+                            </label>
+                            <select
+                              id={`admin-edit-open-from-${pharmacy.id}`}
+                              className="input py-2 text-xs"
+                              value={editOpenFrom}
+                              onChange={(event) => {
+                                setEditOpenFrom(Number(event.target.value));
+                                setEditError(null);
+                              }}
+                            >
+                              {HOURS.slice(0, 24).map((hour) => (
+                                <option key={hour} value={hour}>
+                                  {String(hour).padStart(2, "0")} h 00
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label
+                              className="label"
+                              htmlFor={`admin-edit-open-to-${pharmacy.id}`}
+                            >
+                              Fermeture
+                            </label>
+                            <select
+                              id={`admin-edit-open-to-${pharmacy.id}`}
+                              className="input py-2 text-xs"
+                              value={editOpenTo}
+                              onChange={(event) => {
+                                setEditOpenTo(Number(event.target.value));
+                                setEditError(null);
+                              }}
+                            >
+                              {HOURS.slice(1).map((hour) => (
+                                <option key={hour} value={hour}>
+                                  {String(hour).padStart(2, "0")} h 00
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {pharmacy.onDuty ? (
+                          <div className="sm:col-span-2">
+                            <label
+                              className="label"
+                              htmlFor={`admin-edit-duty-note-${pharmacy.id}`}
+                            >
+                              Note de garde
+                            </label>
+                            <input
+                              id={`admin-edit-duty-note-${pharmacy.id}`}
+                              className="input py-2 text-xs"
+                              maxLength={160}
+                              placeholder="Ex. Sonnette côté avenue, nuit complète…"
+                              value={editDutyNote}
+                              onChange={(event) => {
+                                setEditDutyNote(event.target.value);
+                                setEditError(null);
+                              }}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {editError ? (
+                        <p
+                          role="alert"
+                          className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                        >
+                          {editError}
+                        </p>
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={editBusy}
+                          onClick={() => {
+                            setEditingPharmacyId(null);
+                            setEditError(null);
+                          }}
+                          className="btn-secondary px-3 py-2 text-[11px]"
+                        >
+                          Annuler
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={editBusy}
+                          className="btn-primary px-3.5 py-2 text-[11px]"
+                        >
+                          <IconCheck className="h-3.5 w-3.5" />
+                          {editBusy ? "Enregistrement…" : "Enregistrer"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
 
                   {isClaimed && isResetOpen ? (
                     <form

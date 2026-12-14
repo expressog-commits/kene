@@ -160,6 +160,24 @@ interface StoreValue {
     dutyNote?: string;
     verificationStatus?: VerificationStatus;
   }) => Promise<ActionResult>;
+  adminUpdatePharmacy: (
+    pharmacyId: string,
+    patch: Partial<
+      Pick<
+        Pharmacy,
+        | "name"
+        | "quartier"
+        | "address"
+        | "phone"
+        | "whatsapp"
+        | "licenseNumber"
+        | "openFrom"
+        | "openTo"
+        | "onDuty"
+        | "dutyNote"
+      >
+    >,
+  ) => Promise<ActionResult>;
   adminDeletePharmacy: (pharmacyId: string) => Promise<ActionResult>;
   adminResetPassword: (
     pharmacyId: string,
@@ -896,6 +914,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [enqueueAction],
   );
 
+  const adminUpdatePharmacy = useCallback<StoreValue["adminUpdatePharmacy"]>(
+    async (pharmacyId, patch) => {
+      const res = await enqueueAction(
+        "adminUpdatePharmacy",
+        { pharmacyId, patch },
+        { silentError: true, applyImmediately: true },
+      );
+      return { ok: res.ok, error: res.error };
+    },
+    [enqueueAction],
+  );
+
   const adminDeletePharmacy = useCallback<StoreValue["adminDeletePharmacy"]>(
     async (pharmacyId) => {
       cancelDebouncePrefix(`pharmacy:${pharmacyId}:`);
@@ -1181,6 +1211,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       bulkImportStock,
       setPharmacyVerification,
       adminCreatePharmacy,
+      adminUpdatePharmacy,
       adminDeletePharmacy,
       adminResetPassword,
       updateHospital,
@@ -1229,6 +1260,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     bulkImportStock,
     setPharmacyVerification,
     adminCreatePharmacy,
+    adminUpdatePharmacy,
     adminDeletePharmacy,
     adminResetPassword,
     updateHospital,

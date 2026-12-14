@@ -37,17 +37,30 @@ export const formatDateTime = (iso?: string) =>
 
 export function phoneDisplay(phone?: string): string {
   if (!phone) return "—";
-  const digits = phone.replace(/\D/g, "");
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
   const local = digits.startsWith("225") ? digits.slice(3) : digits;
   if (local.length !== 10) return phone;
   return `+225 ${local.slice(0, 2)} ${local.slice(2, 4)} ${local.slice(4, 6)} ${local.slice(6, 8)} ${local.slice(8)}`;
 }
 
 export function digitsOnly(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
   if (digits.startsWith("225")) return digits;
   if (digits.length === 10) return `225${digits}`;
   return digits;
+}
+
+export function telLink(phone?: string): string {
+  const digits = digitsOnly(phone ?? "");
+  if (digits.length < 3) return "tel:185";
+  if (digits.length <= 5) return `tel:${digits}`;
+  return `tel:+${digits}`;
 }
 
 export function waLink(phone: string, message: string): string {

@@ -31,7 +31,7 @@ export const todayISO = () => toISO(new Date());
 
 export function isOpen(pharmacy: Pharmacy, at: Date = new Date()): boolean {
   if (pharmacy.onDuty) return true;
-  const hour = at.getHours() + at.getMinutes() / 60;
+  const hour = at.getUTCHours() + at.getUTCMinutes() / 60;
   if (pharmacy.openTo >= 24) return hour >= pharmacy.openFrom;
   return hour >= pharmacy.openFrom && hour < pharmacy.openTo;
 }

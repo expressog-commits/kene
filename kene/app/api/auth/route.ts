@@ -33,6 +33,7 @@ import {
   clientKey,
   isSameOrigin,
   isValidEmail,
+  isValidPhone,
   jsonError,
   jsonOk,
   parseZod,
@@ -46,6 +47,9 @@ import { prisma } from "@/lib/server/prisma";
 import { rateLimit } from "@/lib/server/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const DUMMY_SALT = createSalt();
+const DUMMY_HASH = hashAccessCode("kene-dummy-check", DUMMY_SALT);
 
 const loginSchema = z.object({
   action: z.literal("login"),
@@ -83,10 +87,11 @@ const changeCodeSchema = z.object({
 });
 
 async function sessionPayload(account: AccountRecord, signedInAt: string) {
+  const isAdmin = account.type === "admin";
   const [state, session, claimedEstablishmentIds] = await Promise.all([
     loadPublicState({ account }),
     publicSession(account, signedInAt),
-    getClaimedEstablishmentIds(),
+    isAdmin ? getClaimedEstablishmentIds() : Promise.resolve([]),
   ]);
   return {
     state,
@@ -96,16 +101,25 @@ async function sessionPayload(account: AccountRecord, signedInAt: string) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const limit = rateLimit(clientKey(request, "auth:get"), 120, 60_000);
+  if (!limit.allowed) {
+    return jsonError(
+      `Trop de requêtes. Réessayez dans ${limit.retryAfter} secondes.`,
+      429,
+    );
+  }
+
   try {
     await ensureSeeded();
     const auth = await getAuth();
+    const isAdmin = auth?.account.type === "admin";
     const [state, session, claimedEstablishmentIds] = await Promise.all([
       loadPublicState(auth),
       auth
         ? publicSession(auth.account, auth.session.createdAt)
         : Promise.resolve(null),
-      getClaimedEstablishmentIds(),
+      isAdmin ? getClaimedEstablishmentIds() : Promise.resolve([]),
     ]);
     return jsonOk({
       state,
@@ -171,7 +185,11 @@ async function login(request: Request, body: Record<string, unknown>) {
   }
 
   const row = await prisma.account.findUnique({ where: { email } });
-  if (!row || !verifyAccessCode(code, row.codeSalt, row.codeHash)) {
+  if (!row) {
+    verifyAccessCode(code, DUMMY_SALT, DUMMY_HASH);
+    return jsonError("Email ou mot de passe incorrect.", 401);
+  }
+  if (!verifyAccessCode(code, row.codeSalt, row.codeHash)) {
     return jsonError("Email ou mot de passe incorrect.", 401);
   }
 
@@ -185,6 +203,7 @@ async function login(request: Request, body: Record<string, unknown>) {
     data: { lastLoginAt: now },
   });
   const account = mapAccountRecord(updated);
+  await revokeSession();
   const token = await createSession(account.id);
   setSessionCookie(token);
 
@@ -254,6 +273,9 @@ async function register(request: Request, body: Record<string, unknown>) {
     return jsonError(
       "Complétez le nom, le quartier, l'adresse et le téléphone.",
     );
+  }
+  if (!isValidPhone(phone)) {
+    return jsonError("Numéro de téléphone invalide (8 à 15 chiffres requis).");
   }
 
   const establishmentId = randomUUID();
@@ -468,15 +490,12 @@ async function logout() {
   }
   clearSessionCookie();
 
-  const [state, claimedEstablishmentIds] = await Promise.all([
-    loadPublicState(null),
-    getClaimedEstablishmentIds(),
-  ]);
+  const state = await loadPublicState(null);
 
   return jsonOk({
     state,
     session: null,
-    claimedEstablishmentIds,
+    claimedEstablishmentIds: [],
     demoAccounts: getVisibleDemoAccounts(),
   });
 }
@@ -534,7 +553,7 @@ async function changeCode(
   await revokeOtherSessions(auth.account.id);
   await logActivity(
     "system",
-    `Mot de passe modifié pour ${auth.account.email}.`,
+    `Mot de passe modifié — ${await establishmentName(auth.account)}.`,
   );
 
   return jsonOk(
